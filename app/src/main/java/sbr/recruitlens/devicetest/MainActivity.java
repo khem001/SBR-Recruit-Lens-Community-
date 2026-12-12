@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
  private static final long MAX_LANGUAGE=100L*1024*1024;
  private final AtomicBoolean stop=new AtomicBoolean();
  private final ArrayList<Button> actions=new ArrayList<>();
- private TextView status, result;private TextView modelCenterStatus,gemmaState,modelChoiceSummary;private Spinner visualChoice,textChoice;private Button gemmaAction,gemmaManage;private LinearLayout libraryRows,fileRows,reportRows,jdRows,readerCard,jdEditor;private int libraryOffset=0,reportOffset=0,jdOffset=0,fileOffset=0,reportFileOffset=0;private String pendingImportJd="";private boolean pendingImportAuto=true;private TextView inlineReport;private TextView docCount,jdCount,aiState,spaceInfo;private Button railToggle;private boolean railCollapsed;private final ArrayList<LinearLayout> responsiveRows=new ArrayList<>();private LinearLayout homeStats;private final Map<String,TextView> modelLabels=new LinkedHashMap<>();private final Map<String,Button> modelInstallButtons=new LinkedHashMap<>();private final Map<String,Button> modelManageButtons=new LinkedHashMap<>();private final Map<String,String> readinessAttempts=new ConcurrentHashMap<>();private LinearLayout recentRows;private EditText librarySearch;private String libraryQuery="";private Button continueReading; private String rawPage="",lastReport="",pendingExport="",documentReport=""; private TextView reportView,jdView,overview,jdSource,libraryStatus,routeStatus; private EditText jdTitle,jdTerms; private String currentJdId=""; private boolean jdApproved; private final ArrayList<LinearLayout> screens=new ArrayList<>(); private final ArrayList<Button> navButtons=new ArrayList<>(); private ScrollView workspaceScroll; private int screenIndex; private int selectedPage=-1;private sbr.recruitlens.v06.ModelRouter.Route selectedRoute=sbr.recruitlens.v06.ModelRouter.Route.SOURCE_REVIEW; private TextView pageLabel; private ProgressBar progress; private Button pause; private long lastProgressUpdate;
+ private TextView status, result;private TextView modelCenterStatus,gemmaState,modelChoiceSummary;private Spinner ocrChoice,visualChoice,textChoice;private Button gemmaAction,gemmaManage;private LinearLayout libraryRows,fileRows,reportRows,jdRows,readerCard,jdEditor;private int libraryOffset=0,reportOffset=0,jdOffset=0,fileOffset=0,reportFileOffset=0;private String pendingImportJd="";private boolean pendingImportAuto=true;private TextView inlineReport;private TextView docCount,jdCount,aiState,spaceInfo;private Button railToggle;private boolean railCollapsed;private final ArrayList<LinearLayout> responsiveRows=new ArrayList<>();private LinearLayout homeStats;private final Map<String,TextView> modelLabels=new LinkedHashMap<>();private final Map<String,Button> modelInstallButtons=new LinkedHashMap<>();private final Map<String,Button> modelManageButtons=new LinkedHashMap<>();private final Map<String,String> readinessAttempts=new ConcurrentHashMap<>();private LinearLayout recentRows;private EditText librarySearch;private String libraryQuery="";private Button continueReading; private String rawPage="",lastReport="",pendingExport="",documentReport=""; private TextView reportView,jdView,overview,jdSource,libraryStatus,routeStatus; private EditText jdTitle,jdTerms; private String currentJdId=""; private boolean jdApproved; private final ArrayList<LinearLayout> screens=new ArrayList<>(); private final ArrayList<Button> navButtons=new ArrayList<>(); private ScrollView workspaceScroll; private int screenIndex; private int selectedPage=-1;private sbr.recruitlens.v06.ModelRouter.Route selectedRoute=sbr.recruitlens.v06.ModelRouter.Route.SOURCE_REVIEW; private TextView pageLabel; private ProgressBar progress; private Button pause; private long lastProgressUpdate;
  private static final int PURPLE=0xff7046d9, INK=0xff302444, MUTED=0xff6b6279, BG=0xfff7f5fb; private LinearLayout workspaceBody, navStrip, workFooter;private HorizontalScrollView navHost;private Button summaryTab,textTab; private TextView screenTitle;private GoogleConnectPanel googleConnect; private final int[] navPages={0,1,3,2,5}; private final String[] navNames={"ภาพรวม","เอกสาร","ตำแหน่งงาน","รายงาน","ตั้งค่า"}; private File root, langRoot; private SharedPreferences prefs; private boolean busy;
  private interface Task {void run() throws Exception;}
  @Override public void onCreate(Bundle b){super.onCreate(b);root=new File(getNoBackupFilesDir(),"device-test");langRoot=new File(root,"ocr");prefs=getSharedPreferences("test-job",MODE_PRIVATE);if(b!=null){pendingImportJd=b.getString("pendingImportJd","");pendingImportAuto=b.getBoolean("pendingImportAuto",true);}
@@ -86,7 +86,7 @@ public final class MainActivity extends Activity {
   button(backup,"กู้คืนคลังจาก ZIP",()->new android.app.AlertDialog.Builder(this).setTitle("กู้คืนคลังเอกสาร?").setMessage("รองรับเฉพาะคลังที่ยังว่าง ไม่เขียนทับข้อมูลเดิม ใช้ไฟล์สำรองของตนเองเท่านั้น ต้องมีพื้นที่ว่างเพียงพอ โมเดล AI และบัญชี Google ไม่ได้รวมอยู่ใน ZIP").setNegativeButton("ยกเลิก",null).setPositiveButton("เลือกไฟล์",(d,w)->pickRestoreArchive()).show());
 
   LinearLayout about=section(setup,"เกี่ยวกับแอป");label(about,"SBR Recruit Lens V2.3",15,INK);label(about,"รุ่นทดสอบ",13,MUTED);
-  button(models,"‹ กลับไปตั้งค่า",()->openScreen(5));if(NativeMnn.available())addPlayground(models);else label(models,"MNN JNI ไม่รวมใน APK รุ่นนี้",15,0xff465971);
+  button(models,"‹ กลับไปตั้งค่า",()->openScreen(5));label(models,"โมเดล AI",26,INK);addModelChoices(models);if(NativeMnn.available())addPlayground(models);else label(models,"รุ่นนี้รองรับ OCR พื้นฐาน",13,MUTED);
   adaptWorkspace();openScreen(0);task(()->{installBundledLanguages();LibraryRestore.cleanup(root);migrateWorkspace();GoogleTransferQueue.cleanupInterrupted(root);refresh();resumeInterruptedImport();});
  }
  @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("pendingImportJd",pendingImportJd);b.putBoolean("pendingImportAuto",pendingImportAuto);}
@@ -239,13 +239,13 @@ public final class MainActivity extends Activity {
   DocumentBatch.Item item=batch.locate(start).item;StringBuilder out=new StringBuilder("\n\n--- การอ่านเชิงลึกอัตโนมัติ ---\n");boolean allReady=true;
   out.append("ผลเสริมจาก AI เป็นข้อมูลสำหรับตรวจต้นฉบับ ไม่ใช่คะแนนหรือการตัดสินผู้สมัคร\n");
   boolean images=item.kind.equals("PDF")||item.kind.equals("IMAGE");File glm=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),q35=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35);
-  File[] engines={qwen4b(),q35,visionModel(),glm,qwen4b(),analysisModel(),model(),GemmaModel.file(root)};String[] names={"Qwen3.5 4B · ภาพ","Qwen3.5","Qwen Vision","GLM-OCR","Qwen3.5 4B · ข้อความ","โมเดลข้อความเสริม","Qwen3","Gemma 4 E4B"};boolean usedVision=false,usedText=false,installedVision=false,installedText=false;
+  File[] engines={qwen4b(),q35,visionModel(),glm,qwen4b(),analysisModel(),model(),GemmaModel.file(root)};String[] names={"Qwen3.5 4B · ภาพ","Qwen3.5","Qwen Vision","GLM-OCR","Qwen3.5 4B · ข้อความ","โมเดลข้อความเสริม","Qwen3","Gemma 4 E4B"};boolean usedVision=false,usedText=false,usedOcr=false,installedVision=false,installedText=false,installedOcr=false;
   for(int engine=0;engine<engines.length;engine++){
-   if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");File model=engines[engine];boolean visual=engine<4;if(visual?usedVision:usedText)continue;if(!allows(model,visual))continue;
-   if(visual&&!images)continue;boolean gemma=engine==7;boolean installed=gemma?model.isFile():model.isDirectory();if(installed||!choice(visual).equals(ModelChoice.AUTO)){if(visual)installedVision=true;else installedText=true;}
+   if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");File model=engines[engine];boolean visual=engine<4,ocr=engine==3;if(ocr?usedOcr:visual?usedVision:usedText)continue;if(ocr?!ModelChoice.allowsOcr(ocrSelection(),model.getName()):!allows(model,visual))continue;
+   if(visual&&!images)continue;boolean gemma=engine==7;boolean installed=gemma?model.isFile():model.isDirectory();if(installed||!(ocr?ocrSelection():choice(visual)).equals(ModelChoice.AUTO)){if(ocr)installedOcr=true;else if(visual)installedVision=true;else installedText=true;}
    boolean ready=gemma?gemmaQualified():visual?readyVision(model,engine==3,halted):readyText(model,halted);
    if(!ready){out.append(names[engine]).append(": ").append(installed?"ยังไม่ผ่านการตรวจความพร้อม":"ยังไม่ติดตั้ง").append('\n');continue;}
-   if(visual)usedVision=true;else usedText=true;
+   if(ocr)usedOcr=true;else if(visual)usedVision=true;else usedText=true;
    String key=deepKey("deep-v3:"+item.sha+":"+item.index+":"+batch.config+":"+names[engine]+":"+engineFingerprint(model)+":"+jd);
    sbr.recruitlens.v06.PageStore cache=new sbr.recruitlens.v06.PageStore(new File(dir,"deep-analysis").toPath(),key,count);
    int failed=0;long omitted=0;
@@ -268,7 +268,7 @@ public final class MainActivity extends Activity {
        value=part.length()==0?"ไม่เลือกข้อความอ้างอิงในหน่วยนี้":part.toString();
       }
       if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");cache.commit(i,value);
-     }catch(Exception|LinkageError e){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");failed++;NativeMnn.unload();}
+     }catch(Exception|LinkageError e){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");failed++;unloadModels();}
      reportProgress(names[engine]+" · หน่วย "+(i+1)+"/"+count,100*(i+1)/count);
     }
    }finally{unloadModels();}
@@ -278,11 +278,11 @@ public final class MainActivity extends Activity {
    if(shown<cache.completed())out.append("ผลที่เหลือบันทึกแยกตามหน่วยในคลัง · รายงานสรุปจำกัดขนาด\n");
    if(omitted>0)out.append("ข้อความที่ไม่แสดงเพิ่มเติม ").append(omitted).append('\n');
   }
-  if((installedVision&&!usedVision)||(installedText&&!usedText))allReady=false;
+  if((installedVision&&!usedVision)||(installedText&&!usedText)||(installedOcr&&!usedOcr))allReady=false;
   if(!jd){Path marker=new File(dir,"deep-complete-"+start+".txt").toPath();if(allReady)Files.write(marker,deepPlan(batch,start).getBytes(java.nio.charset.StandardCharsets.UTF_8));else Files.deleteIfExists(marker);}
   return out.toString();
  }
- private String deepPlan(DocumentBatch b,int start)throws Exception{StringBuilder v=new StringBuilder("deep-v4:"+choice(true)+":"+choice(false)+":"+b.config+":"+b.locate(start).item.sha);for(File f:new File[]{model(),analysisModel(),visionModel(),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35),qwen4b()})v.append(":").append(f.isDirectory()?trialFingerprint(f):"absent");v.append(":gemma:").append(gemmaStamp()).append(":").append(gemmaQualified());return deepKey(v.toString());}
+ private String deepPlan(DocumentBatch b,int start)throws Exception{StringBuilder v=new StringBuilder("deep-v5:"+ocrSelection()+":"+choice(true)+":"+choice(false)+":"+b.config+":"+b.locate(start).item.sha);for(File f:new File[]{model(),analysisModel(),visionModel(),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35),qwen4b()})v.append(":").append(f.isDirectory()?trialFingerprint(f):"absent");v.append(":gemma:").append(gemmaStamp()).append(":").append(gemmaQualified());return deepKey(v.toString());}
  private boolean deepComplete(File dir,DocumentBatch b,int start)throws Exception{File marker=new File(dir,"deep-complete-"+start+".txt");return marker.isFile()&&marker.length()==64&&deepPlan(b,start).equals(new String(Files.readAllBytes(marker.toPath()),java.nio.charset.StandardCharsets.UTF_8));}
  private String routerReport(DocumentBatch batch,int start,int count,java.util.function.BooleanSupplier halted)throws Exception{
   int text=0,visual=0,other=0;ArrayList<Integer> weak=new ArrayList<>();
@@ -292,7 +292,7 @@ public final class MainActivity extends Activity {
   result.append(sbr.recruitlens.v06.ModelRouter.engine(kind,mode()==2)).append(" · หน่วยที่อ่านได้ ").append(text).append(" · ควรตรวจภาพ ").append(visual).append(" · ควรตรวจต้นฉบับ ").append(other).append('\n');
   File glm=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM);
   boolean verified=false;if(glm.isDirectory())try{verified=trialFingerprint(glm).equals(prefs.getString("glmVerified",""));}catch(Exception ignored){}
-  if(!allows(glm,true)||!sbr.recruitlens.v06.ModelRouter.canUseVision(sbr.recruitlens.v06.ModelRouter.Route.VISUAL_REVIEW,prefs.getBoolean("glmAssist",false),verified,glm.isDirectory())||weak.isEmpty())return result.toString();
+  if(!ModelChoice.allowsOcr(ocrSelection(),glm.getName())||!sbr.recruitlens.v06.ModelRouter.canUseVision(sbr.recruitlens.v06.ModelRouter.Route.VISUAL_REVIEW,prefs.getBoolean("glmAssist",false),verified,glm.isDirectory())||weak.isEmpty())return result.toString();
   result.append("\nGLM-OCR ช่วยอ่านทดลอง (สูงสุด 3 หน่วยต่อไฟล์) · ข้อความเสริม ไม่ใช่หลักฐานที่ยืนยันแล้ว\n");
   try(VisionSource source=batch.visionSource(batch.locate(start).item,halted)){
    for(int i:weak){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");try{Bitmap bitmap=source.render(i);if(bitmap==null)continue;NativeMnn.Result ai=visionBitmap(bitmap,glm,true);if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");
@@ -468,7 +468,7 @@ public final class MainActivity extends Activity {
  }
  private void statusUpdate(String message){post(()->status.setText(message));}
  private void addPlayground(LinearLayout panel){
-  label(panel,"โมเดล AI",26,INK);addModelChoices(panel);modelCenterStatus=label(panel,"กำลังตรวจสถานะ",13,MUTED);label(panel,"แนะนำ",18,INK);LinearLayout featured=adaptiveRow(panel);
+  modelCenterStatus=label(panel,"กำลังตรวจสถานะ",13,MUTED);label(panel,"แนะนำ",18,INK);LinearLayout featured=adaptiveRow(panel);
   modelCard(featured,qwen4b(),"qwen","Qwen3.5 4B","วิเคราะห์เชิงลึก · 2.85 GB · MNN",true,()->OfficialModelDownload.installTrial(qwen4b(),OfficialModelDownload.Trial.QWEN35_4B,stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3.5 4B",t>0?(int)(100*d/t):0)));
   LinearLayout basics=section(panel,"โมเดลเพิ่มเติม");LinearLayout basicRow=adaptiveRow(basics);
   modelCard(basicRow,model(),"qwen","Qwen3 1.7B","ข้อความ · 1.13 GB · MNN",false,()->OfficialModelDownload.install(model(),stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3",t>0?(int)(100*d/t):0)));
@@ -479,27 +479,27 @@ public final class MainActivity extends Activity {
   LinearLayout lab=section(panel,"โมเดลทดลอง");addGemmaCard(lab);
   LinearLayout local=section(panel,"นำเข้าโมเดลจากโฟลเดอร์");button(local,"นำเข้า Qwen เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),MODEL));button(local,"นำเข้าโมเดลข้อความเสริม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),ANALYSIS_MODEL));button(local,"นำเข้า Vision เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),VISION_MODEL));button(local,"นำเข้า GLM-OCR เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),GLM_IMPORT));button(local,"นำเข้า Qwen3.5 เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),QWEN35_IMPORT));LinearLayout backup=section(panel,"สำรองและกู้คืนโมเดล");label(backup,"ZIP · ไม่รวม Gemma ทดลอง",13,MUTED);primary(backup,"สำรองโมเดลทั้งหมด",()->pickModelArchive(MODEL_ARCHIVE_EXPORT));button(backup,"ตรวจไฟล์สำรอง",()->pickModelArchive(MODEL_ARCHIVE_VERIFY));button(backup,"กู้คืนโมเดล",()->pickModelArchive(MODEL_ARCHIVE_RESTORE));
  }
- private String choice(boolean visual){return ModelChoice.valid(prefs.getString(visual?"selectedVision":"selectedText",ModelChoice.AUTO),visual);}
+ private String choice(boolean visual){String value=prefs.getString(visual?"selectedVision":"selectedText",ModelChoice.AUTO);return visual?ModelChoice.migrateVision(value):ModelChoice.valid(value,false);}
+ private String ocrSelection(){return ModelChoice.validOcr(prefs.getString("selectedOcr",ModelChoice.migrateOcr(prefs.getString("selectedVision",ModelChoice.AUTO))));}
  private boolean allows(File file,boolean visual){return ModelChoice.allows(choice(visual),file.equals(GemmaModel.file(root))?ModelChoice.GEMMA:file.getName(),visual);}
  private void addModelChoices(LinearLayout panel){
   LinearLayout settings=card(panel);label(settings,"เลือกโมเดลที่ใช้",18,INK);
-  String[] imageNames={"อัตโนมัติ","ไม่ใช้ AI ภาพ","Qwen3.5 4B","Qwen3.5 2B","Qwen3-VL 2B","GLM-OCR"};
-  String[] textNames={"อัตโนมัติ","ไม่ใช้ AI ข้อความ","Qwen3.5 4B","โมเดลข้อความเสริม","Qwen3 1.7B","Gemma 4 E4B (ทดลอง)"};
-  LinearLayout pair=adaptiveRow(settings);LinearLayout first=column(pair),second=column(pair);
-  label(first,"อ่านภาพ / พอร์ต",14,INK);visualChoice=choiceSpinner(first,ModelChoice.VISUAL,imageNames,true);
-  label(second,"วิเคราะห์ข้อความ",14,INK);textChoice=choiceSpinner(second,ModelChoice.WORDS,textNames,false);
+  LinearLayout pair=adaptiveRow(settings);LinearLayout first=column(pair),second=column(pair),third=column(pair);
+  label(first,"OCR",14,INK);ocrChoice=choiceSpinner(first,ModelChoice.OCR,new String[]{"Tesseract เท่านั้น","OCR อัตโนมัติ","GLM-OCR"},ocrSelection());
+  label(second,"Vision",14,INK);visualChoice=choiceSpinner(second,ModelChoice.VISUAL,new String[]{"ภาพอัตโนมัติ","ไม่ใช้ AI ภาพ","Qwen3.5 4B","Qwen3.5 2B","Qwen3-VL 2B"},choice(true));
+  label(third,"Text AI",14,INK);textChoice=choiceSpinner(third,ModelChoice.WORDS,new String[]{"ข้อความอัตโนมัติ","ไม่ใช้ AI ข้อความ","Qwen3.5 4B","โมเดลข้อความเสริม","Qwen3 1.7B","Gemma 4 E4B (ทดลอง)"},choice(false));
   modelChoiceSummary=label(settings,"",12,MUTED);
-  primary(settings,"บันทึก",()->{if(busy)return;String v=ModelChoice.VISUAL[visualChoice.getSelectedItemPosition()],t=ModelChoice.WORDS[textChoice.getSelectedItemPosition()];
-   if(!choiceAvailable(v,true)||!choiceAvailable(t,false)){status.setText("ติดตั้งและทดสอบโมเดลที่เลือกก่อน");return;}
-   prefs.edit().putString("selectedVision",v).putString("selectedText",t).apply();updateChoiceSummary();status.setText("บันทึกโมเดลแล้ว");
+  primary(settings,"บันทึก",()->{if(busy)return;String o=ModelChoice.OCR[ocrChoice.getSelectedItemPosition()],v=ModelChoice.VISUAL[visualChoice.getSelectedItemPosition()],t=ModelChoice.WORDS[textChoice.getSelectedItemPosition()];
+   if(!choiceAvailable(o,true)||!choiceAvailable(v,true)||!choiceAvailable(t,false)){new android.app.AlertDialog.Builder(this).setMessage("ติดตั้งและทดสอบโมเดลที่เลือกก่อน").setPositiveButton("ตกลง",null).show();return;}
+   prefs.edit().putString("selectedOcr",o).putString("selectedVision",v).putString("selectedText",t).apply();updateChoiceSummary();status.setText("บันทึกโมเดลแล้ว");
   });updateChoiceSummary();
  }
- private Spinner choiceSpinner(LinearLayout parent,String[] ids,String[] names,boolean visual){
-  Spinner spinner=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);int i=Arrays.asList(ids).indexOf(choice(visual));spinner.setSelection(Math.max(0,i));spinner.setMinimumHeight(dp(48));parent.addView(spinner,new LinearLayout.LayoutParams(-1,-2));return spinner;
+ private Spinner choiceSpinner(LinearLayout parent,String[] ids,String[] names,String selected){
+  Spinner spinner=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,names);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);spinner.setSelection(Math.max(0,Arrays.asList(ids).indexOf(selected)));spinner.setMinimumHeight(dp(48));parent.addView(spinner,new LinearLayout.LayoutParams(-1,-2));return spinner;
  }
  private boolean choiceAvailable(String id,boolean visual){if(id.equals(ModelChoice.AUTO)||id.equals(ModelChoice.OFF))return true;if(id.equals(ModelChoice.GEMMA))return gemmaQualified();return modelReadiness(new File(root,id),visual).equals("พร้อมใช้งาน");}
  private boolean gemmaQualified(){return GemmaModel.file(root).isFile()&&gemmaStamp().equals(prefs.getString("gemmaProbeFile",""))&&prefs.getString("gemmaProbe","").contains("Synthetic probes: 6/6");}
- private void updateChoiceSummary(){boolean ok=choiceAvailable(choice(true),true)&&choiceAvailable(choice(false),false);setChanged(modelChoiceSummary,ok?"ใช้ทีละโมเดล":"โมเดลที่เลือกยังไม่พร้อม");}
+ private void updateChoiceSummary(){boolean ok=choiceAvailable(ocrSelection(),true)&&choiceAvailable(choice(true),true)&&choiceAvailable(choice(false),false);setChanged(modelChoiceSummary,ok?"":"โมเดลที่เลือกยังไม่พร้อม");if(modelChoiceSummary!=null)modelChoiceSummary.setVisibility(ok?View.GONE:View.VISIBLE);}
  private void addGemmaCard(LinearLayout parent){
   LinearLayout tile=card(parent);brandRow(tile,"gemma","Gemma 4 E4B","ข้อความ · 3.66 GB · LiteRT-LM");
   gemmaState=label(tile,"ทดลอง",13,MUTED);
@@ -650,7 +650,7 @@ public final class MainActivity extends Activity {
  private void button(LinearLayout p,String s,Runnable r){Button b=new Button(this);b.setText(s);styleButton(b,false);b.setOnClickListener(v->r.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);p.addView(b,lp);actions.add(b);}
  private void post(Runnable r){runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())r.run();});}
  private void reportProgress(String message,int percent){long now=android.os.SystemClock.elapsedRealtime();if(stop.get()||(lastProgressUpdate!=0&&now-lastProgressUpdate<300))return;lastProgressUpdate=now;post(()->{if(stop.get())return;if(!message.contentEquals(status.getText()))status.setText(message);if(percent>=0&&progress.getProgress()!=percent)progress.setProgress(percent);});}
- private void task(Task t){if(busy)return;busy=true;stop.set(false);for(Button b:actions)b.setEnabled(false);pause.setEnabled(true);pause.setVisibility(View.VISIBLE);progress.setProgress(0);progress.setVisibility(View.VISIBLE);status.setText("กำลังทำงาน…");WORKER.execute(()->{lastProgressUpdate=0;try{LibraryRestore.recover(root,prefs);t.run();}catch(Exception | LinkageError e){post(()->status.setText("งานไม่สำเร็จ: "+e.getClass().getSimpleName()+" · "+safe(e.getMessage())));}finally{try{unloadModels();}catch(LinkageError|RuntimeException ignored){}post(()->{busy=false;for(Button b:actions)b.setEnabled(true);pause.setEnabled(false);pause.setVisibility(View.INVISIBLE);progress.setVisibility(View.INVISIBLE);});}});}
+ private void task(Task t){if(busy)return;busy=true;stop.set(false);for(Button b:actions)b.setEnabled(false);pause.setEnabled(true);pause.setVisibility(View.VISIBLE);progress.setProgress(0);progress.setVisibility(View.VISIBLE);status.setText("กำลังทำงาน…");if(ocrChoice!=null){ocrChoice.setEnabled(false);visualChoice.setEnabled(false);textChoice.setEnabled(false);}WORKER.execute(()->{lastProgressUpdate=0;try{LibraryRestore.recover(root,prefs);t.run();}catch(Exception | LinkageError e){post(()->status.setText("งานไม่สำเร็จ: "+e.getClass().getSimpleName()+" · "+safe(e.getMessage())));}finally{try{unloadModels();}catch(LinkageError|RuntimeException ignored){}post(()->{busy=false;for(Button b:actions)b.setEnabled(true);if(ocrChoice!=null){ocrChoice.setEnabled(true);visualChoice.setEnabled(true);textChoice.setEnabled(true);}pause.setEnabled(false);pause.setVisibility(View.INVISIBLE);progress.setVisibility(View.INVISIBLE);});}});}
  private static String safe(String s){if(s==null)return "ตรวจไฟล์และลองใหม่";return s.length()>180?s.substring(0,180):s;}
  private void pick(int request,String type){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(request==PDF?type:"*/*");try{startActivityForResult(i,request);}catch(android.content.ActivityNotFoundException e){status.setText("ไม่พบตัวเลือกไฟล์");}}
  private void pickJd(){

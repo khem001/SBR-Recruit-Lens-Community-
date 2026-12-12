@@ -145,6 +145,31 @@ def run_case(key, size, font):
     capture(key+"-connect",root)
     shell("input","keyevent","4")
     wait_for("ตั้งค่า","android.widget.TextView")
+    tap(reveal_button("จัดการโมเดล AI"))
+    root=wait_for("โมเดล AI","android.widget.TextView")
+    for label in ("OCR","Vision","Text AI"):
+        wait_for(label,"android.widget.TextView")
+    capture(key+"-models",tree())
+    if key=="tablet-landscape":
+        # Use the empty offline build: disable image AI, save, restart and verify the saved selection.
+        root=wait_for("ภาพอัตโนมัติ")
+        tap(find(root,"ภาพอัตโนมัติ")[0])
+        root=wait_for("ไม่ใช้ AI ภาพ")
+        tap(find(root,"ไม่ใช้ AI ภาพ")[0])
+        tap(reveal_button("บันทึก"))
+        wait_for("บันทึกโมเดลแล้ว","android.widget.TextView")
+        shell("am","force-stop",PKG)
+        shell("am","start","-W","-n",PKG+"/.MainActivity")
+        wait_for("ภาพรวม","android.widget.TextView")
+        navigate("ตั้งค่า")
+        tap(reveal_button("จัดการโมเดล AI"))
+        wait_for("ไม่ใช้ AI ภาพ")
+        capture(key+"-models-restored",tree())
+        tap(find(tree(),"ไม่ใช้ AI ภาพ")[0])
+        tap(find(wait_for("ภาพอัตโนมัติ"),"ภาพอัตโนมัติ")[0])
+        tap(reveal_button("บันทึก"))
+    shell("input","keyevent","4")
+    wait_for("ตั้งค่า","android.widget.TextView")
     print("PASS", key, flush=True)
 
 try:
