@@ -1,0 +1,3 @@
+# V2.2 stability pass
+
+Pinned MNN model downloads retain per-hash partials across cancellation or network interruption, verify HTTP Range and complete file hash before installation, restart on a full HTTP 200 response, and preserve verified files. Model card actions now support actual storage usage, continue, and confirmed per-model deletion. Readiness keys are cleared on deletion or explicit retry. Existing document and model archive formats remain unchanged. Removed unreachable legacy model UI builders; kept diagnostic helpers. Model state refresh separated from full workspace refresh. No new model runtime in this commit; Gemma remains a separate passing experimental build. Real network interruption and device validation still required.

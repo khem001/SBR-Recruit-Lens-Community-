@@ -19,7 +19,8 @@ final class OfficialModelDownload {
  static String info(File root){File parent=root.getParentFile();long bytes=0;for(String n:NAMES){File f=new File(root,n);if(f.isFile())bytes+=f.length();}return "Qwen3-1.7B: "+(root.isDirectory()?"มีโฟลเดอร์โมเดล":"ยังไม่ติดตั้ง")+"\nไฟล์ที่พบ: "+bytes/1048576+" MiB\nพื้นที่ว่าง: "+parent.getUsableSpace()/1048576+" MiB\nAI ต้องผ่านการทดสอบก่อนใช้งาน";}
  static void cancel(AtomicBoolean stop)throws IOException{if(stop.get())throw new InterruptedIOException("Download cancelled; completed verified files retained");}
  static boolean allowed(URL u){String h=u.getHost().toLowerCase(Locale.ROOT);return "https".equals(u.getProtocol())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&(h.equals("huggingface.co")||h.endsWith(".huggingface.co")||h.equals("hf.co")||h.endsWith(".hf.co"));}
- static HttpsURLConnection connect(String raw)throws IOException{URL u=new URL(raw);for(int i=0;i<8;i++){if(!allowed(u))throw new IOException("Unexpected download host");HttpsURLConnection c=(HttpsURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setRequestProperty("Accept-Encoding","identity");int code=c.getResponseCode();if(code==200)return c;if(code==301||code==302||code==303||code==307||code==308){String next=c.getHeaderField("Location");c.disconnect();if(next==null)throw new IOException("Missing redirect");u=new URL(u,next);continue;}c.disconnect();throw new IOException("Hugging Face HTTP "+code);}throw new IOException("Too many redirects");}
+ static HttpsURLConnection connect(String raw)throws IOException{return connect(raw,0);}
+ static HttpsURLConnection connect(String raw,long offset)throws IOException{URL u=new URL(raw);for(int i=0;i<8;i++){if(!allowed(u))throw new IOException("Unexpected download host");HttpsURLConnection c=(HttpsURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(20000);c.setReadTimeout(30000);c.setRequestProperty("Accept-Encoding","identity");if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");int code=c.getResponseCode();if(code==200||(offset>0&&code==206))return c;if(code==301||code==302||code==303||code==307||code==308){String next=c.getHeaderField("Location");c.disconnect();if(next==null)throw new IOException("Missing redirect");u=new URL(u,next);continue;}c.disconnect();throw new IOException("Hugging Face HTTP "+code);}throw new IOException("Too many redirects");}
  static String json(String url)throws IOException{HttpsURLConnection c=connect(url);try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new IOException("Metadata too large");out.write(b,0,n);}return out.toString("UTF-8");}finally{c.disconnect();}}
  static MessageDigest digest(JSONObject e)throws Exception{JSONObject l=e.optJSONObject("lfs");MessageDigest d=MessageDigest.getInstance(l!=null?"SHA-256":"SHA-1");if(l==null)d.update(("blob "+e.getLong("size")+(char)0).getBytes(StandardCharsets.UTF_8));return d;}
  static String expected(JSONObject e)throws Exception{JSONObject l=e.optJSONObject("lfs");String h=l!=null?l.getString("oid"):e.getString("oid");if(!h.matches(l!=null?"[a-f0-9]{64}":"[a-f0-9]{40}"))throw new IOException("Invalid hash");return h;}
@@ -50,14 +51,32 @@ final class OfficialModelDownload {
   JSONArray tree=new JSONArray(json(BASE+"/api/models/"+repo+"/tree/"+rev));Map<String,JSONObject> map=new HashMap<>();
   for(int i=0;i<tree.length();i++){JSONObject e=tree.getJSONObject(i);if("file".equals(e.optString("type")))map.put(e.getString("path"),e);}
   long total=0;for(String name:names){JSONObject e=map.get(name);if(e==null)throw new IOException("Missing official file "+name);long size=e.getLong("size");if(size<=0||size>MAX-total)throw new IOException("Invalid model size");expected(e);total+=size;}
-  long done=0;for(String name:names){cancel(stop);JSONObject e=map.get(name);long size=e.getLong("size");File dest=new File(stage,name),tmp=new File(stage,name+".part");
+  long done=0;for(String name:names){cancel(stop);JSONObject e=map.get(name);long size=e.getLong("size");File dest=new File(stage,name);
    if(valid(dest,e,stop)){done+=size;progress.update(name,done,total);continue;}
-   Files.deleteIfExists(dest.toPath());Files.deleteIfExists(tmp.toPath());if(stage.getUsableSpace()<size+RESERVE)throw new IOException("Insufficient storage for "+name);
-   HttpsURLConnection c=connect(BASE+"/"+repo+"/resolve/"+rev+"/"+name+"?download=true");MessageDigest d=digest(e);long copied=0;
-   try{try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1){cancel(stop);if(n>size-copied||stage.getUsableSpace()<RESERVE+n)throw new IOException("Model size/storage limit");out.write(b,0,n);d.update(b,0,n);copied+=n;progress.update(name,done+copied,total);}out.getFD().sync();}
-    if(copied!=size||!expected(e).equals(hex(d.digest())))throw new IOException("Hash/size mismatch: "+name);
+   Files.deleteIfExists(dest.toPath());
+   String hash=expected(e);File tmp=new File(stage,name+"."+hash+".part");File[] parts=stage.listFiles();
+   if(parts==null)throw new IOException("Cannot list staging directory");
+   for(File part:parts)if(part.getName().startsWith(name+".")&&part.getName().endsWith(".part")&&!part.equals(tmp))Files.deleteIfExists(part.toPath());
+   if(Files.isSymbolicLink(tmp.toPath()))throw new IOException("Invalid partial file");
+   if(tmp.exists()&&(!tmp.isFile()||tmp.length()>size))Files.delete(tmp.toPath());
+   if(tmp.isFile()&&tmp.length()==size){if(valid(tmp,e,stop)){Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);done+=size;progress.update(name,done,total);continue;}Files.delete(tmp.toPath());}
+   long offset=tmp.isFile()?tmp.length():0;
+   if(stage.getUsableSpace()<size-offset+RESERVE)throw new IOException("Insufficient storage for "+name);
+   HttpsURLConnection c=connect(BASE+"/"+repo+"/resolve/"+rev+"/"+name+"?download=true",offset);
+   try{
+    String encoding=c.getHeaderField("Content-Encoding");if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))throw new IOException("Unexpected content encoding");
+    int code=c.getResponseCode();if(code==200){offset=0;Files.deleteIfExists(tmp.toPath());}else if(!sbr.recruitlens.v06.DownloadRange.canAppend(code,c.getHeaderField("Content-Range"),offset,size)){Files.deleteIfExists(tmp.toPath());throw new IOException("Invalid download range; retry");}
+    long length=c.getContentLengthLong();if(length>=0&&length!=size-offset)throw new IOException("Unexpected response length");
+    if(stage.getUsableSpace()<size-offset+RESERVE)throw new IOException("Insufficient storage for "+name);
+    long copied=offset;
+    try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(tmp,offset>0)){
+     try{byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1){cancel(stop);if(n>size-copied||stage.getUsableSpace()<RESERVE+n)throw new IOException("Model size/storage limit");out.write(b,0,n);copied+=n;progress.update(name,done+copied,total);}}
+     finally{out.getFD().sync();}
+    }
+    if(copied!=size)throw new IOException("Incomplete download; retry to continue");
+    if(!valid(tmp,e,stop)){Files.deleteIfExists(tmp.toPath());throw new IOException("Hash mismatch: "+name);}
     Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
-   }finally{c.disconnect();Files.deleteIfExists(tmp.toPath());}done+=size;
+   }finally{c.disconnect();}done+=size;
   }
   cancel(stop);NativeModelImport.writeRuntimeConfig(stage,vision);Files.move(stage.toPath(),root.toPath(),StandardCopyOption.ATOMIC_MOVE);progress.update("เสร็จ",total,total);
  }
