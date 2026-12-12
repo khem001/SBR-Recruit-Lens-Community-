@@ -1,0 +1,53 @@
+name: Typhoon OCR Android native lab
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/typhoon-ocr-lab']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358'
+      - name: Core regression tests
+        run: |
+          sh integration/test.sh
+          mkdir -p /tmp/ai-test
+          javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/AiDiagnostics.java scripts/AiDiagnosticsTest.java
+          java -cp /tmp/ai-test sbr.recruitlens.devicetest.AiDiagnosticsTest
+          javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/ModelChoice.java scripts/TestModelChoice.java
+          java -cp /tmp/ai-test sbr.recruitlens.devicetest.TestModelChoice
+      - name: Compile Android Java before native build
+        run: gradle --no-daemon -PnativeEngine :app:compileDebugJavaWithJavac
+      - name: Build experimental MNN JNI
+        run: bash native/build.sh
+      - name: Build pinned llama.cpp and mtmd JNI
+        run: bash native/typhoon/build.sh
+      - name: Build APK
+        run: gradle --no-daemon -PnativeEngine :app:assembleDebug :app:lintDebug
+      - name: Verify APK and native library
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/librecruit_mnn.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/librecruit_typhoon.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/.*litert'
+          bash scripts/verify-built-apk.sh app/build/outputs/apk/debug/app-debug.apk build-verification allow-model-download
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SBR-Recruit-Lens-Typhoon-Lab-debug
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build-verification/
+          if-no-files-found: error
+          retention-days: 1

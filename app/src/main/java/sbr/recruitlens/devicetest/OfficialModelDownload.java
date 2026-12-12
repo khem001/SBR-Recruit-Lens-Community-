@@ -44,10 +44,12 @@ final class OfficialModelDownload {
  static void installTrial(File root,Trial trial,AtomicBoolean stop,Progress progress)throws Exception{
   installPinned(root,trialStage(root),trial.repo,trial.revision,trial.names,true,stop,progress);
  }
- private static void installPinned(File root,File stage,String repo,String revision,String[] names,boolean vision,AtomicBoolean stop,Progress progress)throws Exception{
+ static void installGguf(File root,File stage,String repo,String revision,String[] names,AtomicBoolean stop,Progress progress)throws Exception{installPinned(root,stage,repo,revision,names,false,false,stop,progress);}
+ private static void installPinned(File root,File stage,String repo,String revision,String[] names,boolean vision,AtomicBoolean stop,Progress progress)throws Exception{installPinned(root,stage,repo,revision,names,vision,true,stop,progress);}
+ private static void installPinned(File root,File stage,String repo,String revision,String[] names,boolean vision,boolean mnn,AtomicBoolean stop,Progress progress)throws Exception{
   if(root.exists())throw new IOException("Model already installed; reuse existing model or explicitly delete it first");
   Files.createDirectories(stage.toPath());cancel(stop);
-  String rev=new JSONObject(json(BASE+"/api/models/"+repo+"/revision/"+revision)).getString("sha");if(!rev.matches(revision+"[a-f0-9]{33}"))throw new IOException("Unexpected model revision");
+  String rev=new JSONObject(json(BASE+"/api/models/"+repo+"/revision/"+revision)).getString("sha");if(!rev.matches("[a-f0-9]{40}")||!(revision.length()==40?rev.equals(revision):rev.startsWith(revision)))throw new IOException("Unexpected model revision");
   JSONArray tree=new JSONArray(json(BASE+"/api/models/"+repo+"/tree/"+rev));Map<String,JSONObject> map=new HashMap<>();
   for(int i=0;i<tree.length();i++){JSONObject e=tree.getJSONObject(i);if("file".equals(e.optString("type")))map.put(e.getString("path"),e);}
   long total=0;for(String name:names){JSONObject e=map.get(name);if(e==null)throw new IOException("Missing official file "+name);long size=e.getLong("size");if(size<=0||size>MAX-total)throw new IOException("Invalid model size");expected(e);total+=size;}
@@ -78,6 +80,6 @@ final class OfficialModelDownload {
     Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
    }finally{c.disconnect();}done+=size;
   }
-  cancel(stop);NativeModelImport.writeRuntimeConfig(stage,vision);Files.move(stage.toPath(),root.toPath(),StandardCopyOption.ATOMIC_MOVE);progress.update("เสร็จ",total,total);
+  cancel(stop);if(mnn)NativeModelImport.writeRuntimeConfig(stage,vision);Files.move(stage.toPath(),root.toPath(),StandardCopyOption.ATOMIC_MOVE);progress.update("เสร็จ",total,total);
  }
 }

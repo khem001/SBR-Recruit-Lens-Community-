@@ -1,0 +1,5 @@
+# Typhoon OCR native lab
+
+Model: https://huggingface.co/typhoon-ai/typhoon-ocr2-0.8b-GGUF at 14d8f9906dec869f21ad3f6a0a31f2a0d8c33566 (Q8_0 811842464 bytes + F16 mmproj 204986688 bytes). Runtime is llama.cpp/mtmd pinned at a691b2345844ce1b430201fc5fd404ce062e05f2, the model card benchmark revision. Model prompt sourced from the pinned model card. Model download uses the existing full-file LFS hash check and resumable staging. Model card terms apply; source attribution: Typhoon OCR 2, arXiv:2611.27494.
+
+Android arm64 CPU JNI only; synthetic 1200x1600 bilingual sample, 8192 context, 4096 image tokens, 2048 output tokens, strict layout parser, no server. These smaller budgets are experimental, not the provider's benchmark configuration. Cancellation checked at phase/token boundaries, not during model loading or image encoding. No new thermal monitoring. The card is shown only when the native library loads; no selection/routing for real documents until an actual-device probe and integration tests pass. Model ZIP does not contain this lab model. Build and actual inference are not yet verified. No claims of production OCR accuracy.

@@ -476,7 +476,7 @@ public final class MainActivity extends Activity {
   modelCard(featured,glm,"glm_ocr","GLM-OCR","OCR · 1.01 GB · MNN",true,()->OfficialModelDownload.installTrial(glm,OfficialModelDownload.Trial.GLM,stop,(n,d,t)->reportProgress("ดาวน์โหลด GLM-OCR",t>0?(int)(100*d/t):0)));
   modelCard(basicRow,q35,"qwen","Qwen3.5 2B","ข้อความและภาพ · 1.39 GB · MNN",true,()->OfficialModelDownload.installTrial(q35,OfficialModelDownload.Trial.QWEN35,stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3.5",t>0?(int)(100*d/t):0)));
   modelCard(basics,visionModel(),"qwen","Qwen3-VL 2B","ภาพ Portfolio · 1.48 GB · MNN",true,()->OfficialModelDownload.install(visionModel(),stop,(n,d,t)->reportProgress("ดาวน์โหลด Vision",t>0?(int)(100*d/t):0),true));
-  LinearLayout lab=section(panel,"โมเดลทดลอง");addGemmaCard(lab);
+  LinearLayout lab=section(panel,"โมเดลทดลอง");addGemmaCard(lab);if(TyphoonLocal.available())addTyphoonLab(lab);
   LinearLayout local=section(panel,"นำเข้าโมเดลจากโฟลเดอร์");button(local,"นำเข้า Qwen เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),MODEL));button(local,"นำเข้าโมเดลข้อความเสริม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),ANALYSIS_MODEL));button(local,"นำเข้า Vision เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),VISION_MODEL));button(local,"นำเข้า GLM-OCR เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),GLM_IMPORT));button(local,"นำเข้า Qwen3.5 เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),QWEN35_IMPORT));LinearLayout backup=section(panel,"สำรองและกู้คืนโมเดล");label(backup,"ZIP · ไม่รวม Gemma ทดลอง",13,MUTED);primary(backup,"สำรองโมเดลทั้งหมด",()->pickModelArchive(MODEL_ARCHIVE_EXPORT));button(backup,"ตรวจไฟล์สำรอง",()->pickModelArchive(MODEL_ARCHIVE_VERIFY));button(backup,"กู้คืนโมเดล",()->pickModelArchive(MODEL_ARCHIVE_RESTORE));
  }
  private String choice(boolean visual){String value=prefs.getString(visual?"selectedVision":"selectedText",ModelChoice.AUTO);return visual?ModelChoice.migrateVision(value):ModelChoice.valid(value,false);}
@@ -500,6 +500,14 @@ public final class MainActivity extends Activity {
  private boolean choiceAvailable(String id,boolean visual){if(id.equals(ModelChoice.AUTO)||id.equals(ModelChoice.OFF))return true;if(id.equals(ModelChoice.GEMMA))return gemmaQualified();return modelReadiness(new File(root,id),visual).equals("พร้อมใช้งาน");}
  private boolean gemmaQualified(){return GemmaModel.file(root).isFile()&&gemmaStamp().equals(prefs.getString("gemmaProbeFile",""))&&prefs.getString("gemmaProbe","").contains("Synthetic probes: 6/6");}
  private void updateChoiceSummary(){boolean ok=choiceAvailable(ocrSelection(),true)&&choiceAvailable(choice(true),true)&&choiceAvailable(choice(false),false);setChanged(modelChoiceSummary,ok?"":"โมเดลที่เลือกยังไม่พร้อม");if(modelChoiceSummary!=null)modelChoiceSummary.setVisibility(ok?View.GONE:View.VISIBLE);}
+ private void addTyphoonLab(LinearLayout parent){
+  LinearLayout tile=card(parent);brandRow(tile,"typhoon","Typhoon OCR V2 0.8B","OCR · Q8_0 · 1.02 GB · llama.cpp");
+  TextView state=label(tile,TyphoonLocal.installed(root)?"ติดตั้งแล้ว · ทดลอง":"ยังไม่ติดตั้ง",13,MUTED);
+  primary(tile,"ติดตั้ง / ทดสอบ",()->new android.app.AlertDialog.Builder(this).setTitle("Typhoon OCR V2").setMessage("ดาวน์โหลดจาก Hugging Face และทดสอบเอกสารจำลองเท่านั้น").setNegativeButton("ยกเลิก",null).setPositiveButton("เริ่ม",(d,w)->task(()->{
+   try{unloadModels();TyphoonLocal.install(root,stop,(n,done,total)->reportProgress("ดาวน์โหลด Typhoon",total>0?(int)(100*done/total):0));statusUpdate("ทดสอบ Typhoon");String result=TyphoonLocal.probe(root,getCacheDir(),stop);post(()->{state.setText(result.startsWith("PASS")?"ผ่านตัวอย่างจำลอง":"ตรวจผลทดสอบ");showTextDialog("Typhoon OCR V2",result);});}finally{if(stop.get())post(()->state.setText("หยุดแล้ว · ทำต่อได้"));}
+  })).show());
+  button(tile,"ลบโมเดล / ไฟล์ค้าง",()->new android.app.AlertDialog.Builder(this).setTitle("ลบ Typhoon?").setNegativeButton("ยกเลิก",null).setPositiveButton("ลบ",(d,w)->task(()->{delete(TyphoonLocal.folder(root));delete(TyphoonLocal.stage(root));post(()->state.setText("ยังไม่ติดตั้ง"));})).show());
+ }
  private void addGemmaCard(LinearLayout parent){
   LinearLayout tile=card(parent);brandRow(tile,"gemma","Gemma 4 E4B","ข้อความ · 3.66 GB · LiteRT-LM");
   gemmaState=label(tile,"ทดลอง",13,MUTED);
