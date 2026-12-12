@@ -447,12 +447,37 @@ public final class MainActivity extends Activity {
   label(panel,"โมเดล AI",26,INK);label(panel,"แนะนำติดตั้งเฉพาะที่ต้องใช้ · เลือกอัตโนมัติ · ทำงานในเครื่อง",14,MUTED);modelCenterStatus=label(panel,"กำลังตรวจสถานะ",13,MUTED);
   modelCard(panel,qwen4b(),"qwen","Qwen3.5 4B","วิเคราะห์เชิงลึก · ข้อความและภาพ · 2.85 GB · ต้องผ่านการทดสอบบนเครื่อง",true,()->OfficialModelDownload.installTrial(qwen4b(),OfficialModelDownload.Trial.QWEN35_4B,stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3.5 4B",t>0?(int)(100*d/t):0)));
   LinearLayout basics=section(panel,"โมเดลทางเลือก / ขนาดเล็ก");
+  addGemmaTrial(basics);
   modelCard(basics,model(),"qwen","Qwen3 1.7B","อ่านข้อความและจัดหมวดข้อมูล · 1.13 GB",false,()->OfficialModelDownload.install(model(),stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3",t>0?(int)(100*d/t):0)));
   File glm=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),q35=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35);
   modelCard(panel,glm,"glm_ocr","GLM-OCR","ถอดข้อความจากภาพ · 1.01 GB",true,()->OfficialModelDownload.installTrial(glm,OfficialModelDownload.Trial.GLM,stop,(n,d,t)->reportProgress("ดาวน์โหลด GLM-OCR",t>0?(int)(100*d/t):0)));
   modelCard(basics,q35,"qwen","Qwen3.5 2B","อ่านภาพและรายละเอียดเอกสาร · 1.39 GB",true,()->OfficialModelDownload.installTrial(q35,OfficialModelDownload.Trial.QWEN35,stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3.5",t>0?(int)(100*d/t):0)));
   modelCard(basics,visionModel(),"qwen","Qwen3-VL 2B","วิเคราะห์ภาพ Portfolio · 1.48 GB",true,()->OfficialModelDownload.install(visionModel(),stop,(n,d,t)->reportProgress("ดาวน์โหลด Vision",t>0?(int)(100*d/t):0),true));
   LinearLayout local=section(panel,"นำเข้าโมเดลจากโฟลเดอร์");button(local,"นำเข้า Qwen เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),MODEL));button(local,"นำเข้าโมเดลข้อความเสริม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),ANALYSIS_MODEL));button(local,"นำเข้า Vision เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),VISION_MODEL));button(local,"นำเข้า GLM-OCR เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),GLM_IMPORT));button(local,"นำเข้า Qwen3.5 เดิม",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),QWEN35_IMPORT));LinearLayout backup=section(panel,"สำรองและกู้คืนโมเดล");label(backup,"เก็บไฟล์ ZIP นอกแอป · ตรวจ SHA-256 · ไม่เขียนทับโมเดลที่มีอยู่",13,MUTED);primary(backup,"สำรองโมเดลทั้งหมด",()->pickModelArchive(MODEL_ARCHIVE_EXPORT));button(backup,"ตรวจไฟล์สำรอง",()->pickModelArchive(MODEL_ARCHIVE_VERIFY));button(backup,"กู้คืนโมเดล",()->pickModelArchive(MODEL_ARCHIVE_RESTORE));
+ }
+ private void addGemmaTrial(LinearLayout panel){
+  LinearLayout tile=card(panel);brandRow(tile,"gemma","Gemma 4 E4B","LiteRT-LM · CPU · 3.66 GB · ทดสอบข้อความจำลองก่อน");
+  File file=GemmaModel.file(root);
+  TextView state=label(tile,file.isFile()?"มีไฟล์โมเดล · ยังต้องตรวจ SHA-256 และทดสอบ":"ยังไม่ติดตั้ง",13,MUTED);
+  primary(tile,"ติดตั้ง / ทดสอบ Gemma",()->new android.app.AlertDialog.Builder(this)
+   .setTitle("ทดสอบ Gemma ในเครื่อง")
+   .setMessage("ดาวน์โหลดโมเดลจาก Hugging Face ประมาณ 3.66 GB หากยังไม่มีไฟล์ แล้วทดสอบเฉพาะข้อความจำลอง ไม่ส่งข้อมูลผู้สมัครออกจากเครื่อง ไม่เปลี่ยนโมเดลหลัก")
+   .setNegativeButton("ยกเลิก",null).setPositiveButton("เริ่ม",(dialog,w)->task(()->{
+    NativeMnn.unload();
+    try{
+     GemmaModel.install(root,stop,(n,d,t)->reportProgress("ดาวน์โหลด / ตรวจ Gemma",t>0?(int)(100*d/t):0));
+     if(stop.get())return;
+     statusUpdate("ทดสอบ Gemma ด้วยข้อความจำลอง");
+     File cache=new File(root,"gemma-cache");if(!cache.isDirectory()&&!cache.mkdirs())throw new IOException("สร้าง cache ไม่สำเร็จ");
+     String result=GemmaLocal.probe(file,cache,stop);
+     if(stop.get())return;
+     post(()->{state.setText("ทดสอบเสร็จ · ดูผลก่อนเปิดใช้จริง");showTextDialog("ผลทดสอบ Gemma",result);});
+    }catch(Exception|LinkageError e){post(()->state.setText("ยังไม่ผ่านการตรวจความพร้อม"));throw e;}
+   })).show());
+  button(tile,"ลบไฟล์ Gemma",()->new android.app.AlertDialog.Builder(this).setTitle("ลบเฉพาะ Gemma?")
+   .setMessage("ไม่ลบ Qwen, GLM-OCR หรือเอกสาร").setNegativeButton("ยกเลิก",null)
+   .setPositiveButton("ลบ",(d,w)->task(()->{GemmaModel.remove(root);delete(new File(root,"gemma-cache"));post(()->state.setText("ยังไม่ติดตั้ง"));})).show());
+  label(tile,"โมเดลทดลองนี้ยังไม่อยู่ในระบบวิเคราะห์อัตโนมัติหรือ ZIP สำรองโมเดล",13,MUTED);
  }
  private void legacyPlayground(LinearLayout panel){
   label(panel,"โมเดล AI",26,INK);

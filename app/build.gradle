@@ -1,4 +1,5 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+kotlin { jvmToolchain(17) }
 android {
     namespace 'sbr.recruitlens.devicetest'
     compileSdk 35
@@ -7,7 +8,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode (project.hasProperty("nativeEngine") ? 21 : 8)
-        versionName (project.hasProperty('nativeEngine') ? '2.1-auto-workspace-dev' : '2.1-offline-dev')
+        versionName (project.hasProperty('nativeEngine') ? '2.2-gemma-lab-dev' : '2.1-offline-dev')
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -26,6 +27,7 @@ android {
     }
 }
 dependencies {
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.18.0'
     implementation 'com.google.android.gms:play-services-auth:22.0.0'
     implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
