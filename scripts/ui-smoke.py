@@ -22,8 +22,12 @@ def shell(*args):
 def tree():
     for _ in range(5):
         try:
+            shell("rm", "-f", "/sdcard/sbr-ui.xml")
             shell("uiautomator", "dump", "/sdcard/sbr-ui.xml")
-            return ET.fromstring(shell("cat", "/sdcard/sbr-ui.xml"))
+            root = ET.fromstring(shell("cat", "/sdcard/sbr-ui.xml"))
+            if any(n.get("package") == PKG for n in root.iter("node")):
+                return root
+            time.sleep(1)
         except (ET.ParseError, subprocess.SubprocessError):
             time.sleep(1)
     raise AssertionError("Unable to inspect Android view hierarchy")
@@ -97,7 +101,8 @@ def run_case(key, size, font):
     shell("wm","size",size)
     shell("wm","density","160")
     shell("settings","put","system","font_scale",font)
-    shell("am","start","-n",PKG+"/.MainActivity")
+    shell("input","keyevent","82")
+    shell("am","start","-W","-n",PKG+"/.MainActivity")
     wait_for("ภาพรวม","android.widget.TextView")
     for idx,name in enumerate(NAV):
         root=navigate(name)
