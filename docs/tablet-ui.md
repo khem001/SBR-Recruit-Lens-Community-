@@ -1,0 +1,3 @@
+# Tablet UI V2.1.1
+
+Adaptive navigation: bottom tabs in portrait, collapsible left rail in landscape. Responsive columns on wide screens for dashboard, documents/reader, JD, reports and model groups. Large text falls back to single column. Actual installed/readiness count and free disk space; no dummy records. Public build uses neutral provider initials when an approved original asset is absent. Existing asset loader supports approved private logos; no generated fake logos. No changes to OCR, model weights, consent or Connect authorization. Gemma branch remains separate. Device UI verification pending.
