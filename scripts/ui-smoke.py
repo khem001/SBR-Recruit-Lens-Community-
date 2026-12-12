@@ -19,18 +19,42 @@ def adb(*args):
 def shell(*args):
     return adb("shell", *args)
 
-def tree():
-    for _ in range(5):
+def diagnostics(key):
+    for name, args in [
+        ("activity", ("shell","dumpsys","activity","activities")),
+        ("window", ("shell","dumpsys","window","windows")),
+        ("crash", ("logcat","-d","-b","crash")),
+        ("logcat", ("logcat","-d","-t","500")),
+        ("screen", ("exec-out","screencap","-p")),
+    ]:
         try:
-            shell("rm", "-f", "/sdcard/sbr-ui.xml")
-            shell("uiautomator", "dump", "/sdcard/sbr-ui.xml")
-            root = ET.fromstring(shell("cat", "/sdcard/sbr-ui.xml"))
-            if any(n.get("package") == PKG for n in root.iter("node")):
+            data=adb(*args)
+            (OUT/(key+"-"+name+(".png" if name=="screen" else ".txt"))).write_bytes(data)
+            if name=="crash":
+                print(data.decode(errors="replace")[-6000:],flush=True)
+        except subprocess.SubprocessError as exc:
+            print("Diagnostic unavailable",name,exc,flush=True)
+
+def tree():
+    last="no response"
+    for _ in range(12):
+        try:
+            shell("rm","-f","/data/local/tmp/sbr-ui.xml")
+            dump=shell("uiautomator","dump","/data/local/tmp/sbr-ui.xml")
+            last=dump.decode(errors="replace").strip()
+            raw=shell("cat","/data/local/tmp/sbr-ui.xml")
+            root=ET.fromstring(raw)
+            packages={n.get("package") for n in root.iter("node")}
+            if PKG in packages:
                 return root
-            time.sleep(1)
-        except (ET.ParseError, subprocess.SubprocessError):
-            time.sleep(1)
-    raise AssertionError("Unable to inspect Android view hierarchy")
+            last="foreground packages: "+str(sorted(p for p in packages if p))
+            (OUT/"last-window.xml").write_bytes(raw)
+        except (ET.ParseError,subprocess.SubprocessError) as exc:
+            last=str(exc)
+        print("Waiting for app hierarchy:",last,flush=True)
+        time.sleep(2)
+    diagnostics("hierarchy-failure")
+    raise AssertionError("Unable to inspect Android view hierarchy: "+last)
 
 def bounds(node):
     return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
@@ -102,7 +126,13 @@ def run_case(key, size, font):
     shell("wm","density","160")
     shell("settings","put","system","font_scale",font)
     shell("input","keyevent","82")
-    shell("am","start","-W","-n",PKG+"/.MainActivity")
+    shell("wm","dismiss-keyguard")
+    time.sleep(3)
+    started=shell("am","start","-W","-n",PKG+"/.MainActivity").decode(errors="replace")
+    print(key,started,flush=True)
+    if "Error:" in started or "Exception" in started:
+        raise AssertionError(started)
+    time.sleep(4)
     wait_for("ภาพรวม","android.widget.TextView")
     for idx,name in enumerate(NAV):
         root=navigate(name)
@@ -121,7 +151,11 @@ try:
     shell("settings","put","system","accelerometer_rotation","0")
     shell("settings","put","system","user_rotation","0")
     for case in [("phone","360x800","1.0"),("tablet-portrait","800x1280","1.0"),("tablet-landscape","1280x800","1.0"),("large-text","360x800","1.3")]:
-        run_case(*case)
+        try:
+            run_case(*case)
+        except Exception:
+            diagnostics(case[0])
+            raise
 finally:
     shell("am","force-stop",PKG)
     shell("wm","size","reset")
