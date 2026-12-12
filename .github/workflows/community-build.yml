@@ -5,7 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['native/**', 'app/**', 'scripts/**', 'integration/**', '.github/workflows/native-test-build.yml']
+    paths: ['native/**', 'app/**', 'scripts/**', 'integration/**', '.github/workflows/community-build.yml', 'build.gradle', 'settings.gradle']
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358'
@@ -30,8 +30,6 @@ jobs:
           mkdir -p /tmp/ai-test
           javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/AiDiagnostics.java scripts/AiDiagnosticsTest.java
           java -cp /tmp/ai-test sbr.recruitlens.devicetest.AiDiagnosticsTest
-      - name: Install offline artwork rasterizer
-        run: sudo apt-get update -qq && sudo apt-get install -y librsvg2-bin
       - name: Compile Android Java before native build
         run: gradle --no-daemon -PnativeEngine :app:compileDebugJavaWithJavac
       - name: Build experimental MNN JNI
@@ -41,10 +39,11 @@ jobs:
       - name: Verify APK and native library
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/librecruit_mnn.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/.*litert'
           bash scripts/verify-built-apk.sh app/build/outputs/apk/debug/app-debug.apk build-verification allow-model-download
       - uses: actions/upload-artifact@v4
         with:
-          name: SBR-Recruit-Lens-Community-V2.1-debug
+          name: SBR-Recruit-Lens-Community-V2.3-debug
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             build-verification/
