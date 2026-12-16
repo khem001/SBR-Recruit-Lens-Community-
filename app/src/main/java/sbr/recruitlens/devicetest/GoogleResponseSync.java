@@ -160,10 +160,11 @@ final class GoogleResponseSync {
    return db.update("attachments",v,"source=? AND state IN ('failed','denied','missing')",new String[]{source});
   }
  }
- String queueSummary(String source)throws IOException{
+ static final class QueueSummary{final String text;final int retryable;QueueSummary(String text,int retryable){this.text=text;this.retryable=retryable;}}
+ QueueSummary queueSummary(String source)throws IOException{
   try(SQLiteDatabase db=openQueue();Cursor c=db.rawQuery("SELECT state,COUNT(*) FROM attachments WHERE source=? GROUP BY state",new String[]{source})){
    Map<String,Integer> states=new HashMap<>();while(c.moveToNext())states.put(c.getString(0),c.getInt(1));
-   return "รอดาวน์โหลด "+states.getOrDefault("queued",0)+" · รออ่าน "+states.getOrDefault("downloaded",0)+" · นำเข้าแล้ว "+states.getOrDefault("imported",0)+" · ไม่พบ/ไม่มีสิทธิ์ "+(states.getOrDefault("missing",0)+states.getOrDefault("denied",0))+" · อื่น ๆ "+(states.getOrDefault("failed",0)+states.getOrDefault("unsupported",0));
+   int retryable=states.getOrDefault("missing",0)+states.getOrDefault("denied",0)+states.getOrDefault("failed",0);return new QueueSummary("รอดาวน์โหลด "+states.getOrDefault("queued",0)+" · รออ่าน "+states.getOrDefault("downloaded",0)+" · นำเข้าแล้ว "+states.getOrDefault("imported",0)+(retryable>0?" · ลองใหม่ "+retryable:"")+(states.getOrDefault("unsupported",0)>0?" · ไม่รองรับ "+states.get("unsupported"):""),retryable);
   }
  }
  private static String sha(String value)throws Exception{

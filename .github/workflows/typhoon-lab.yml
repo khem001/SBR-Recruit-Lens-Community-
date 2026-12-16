@@ -29,6 +29,8 @@ jobs:
           java -cp /tmp/ai-test sbr.recruitlens.devicetest.AiDiagnosticsTest
           javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/ModelChoice.java scripts/TestModelChoice.java
           java -cp /tmp/ai-test sbr.recruitlens.devicetest.TestModelChoice
+          javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/ConnectPolicy.java scripts/TestConnectPolicy.java
+          java -cp /tmp/ai-test sbr.recruitlens.devicetest.TestConnectPolicy
       - name: Compile Android Java before native build
         run: gradle --no-daemon -PnativeEngine :app:compileDebugJavaWithJavac
       - name: Build experimental MNN JNI
@@ -50,4 +52,4 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
             build-verification/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7

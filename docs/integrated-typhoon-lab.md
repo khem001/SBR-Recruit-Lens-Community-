@@ -1,0 +1,3 @@
+# Integrated Typhoon lab V2.4
+
+Includes workspace UI and simplified Connect from 5e74432403ba17dfaf782fc84305891ef9535e07, plus the previously compiled pinned Typhoon runtime from b3892c364004af8207bddc196e689820dc0a55a8. Native APK versionCode 25. Typhoon remains synthetic-only, manual and absent from production OCR selection. Gemma/Typhoon weights excluded from archive; no new temperature control. This branch is not a promotion of untested inference. Native Build and real-device OCR/upgrade tests are required. Community main stays unchanged pending review. Private signing must use the same persistent certificate; no secret committed.

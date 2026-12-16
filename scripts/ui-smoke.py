@@ -137,6 +137,12 @@ def run_case(key, size, font):
     for idx,name in enumerate(NAV):
         root=navigate(name)
         verify_navigation(root)
+        if name=="ภาพรวม":
+            for duplicate in ("นำเข้าเอกสาร","เริ่มวิเคราะห์ทั้งหมด","วิเคราะห์ทั้งหมด","ดูรายงาน","ดูเอกสารทั้งหมด"):
+                assert not find(root,duplicate,"android.widget.Button"), "Duplicate dashboard action: "+duplicate
+        if name=="เอกสาร":
+            for action in ("นำเข้าเอกสาร","วิเคราะห์ทั้งหมด"):
+                assert len(find(root,action,"android.widget.Button"))==1, "Missing or duplicate document action: "+action
         capture(key+"-"+str(idx),root)
     # Connect is a settings subpage, including in the offline build.
     root=navigate("ตั้งค่า")
