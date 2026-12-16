@@ -137,12 +137,43 @@ def run_case(key, size, font):
     for idx,name in enumerate(NAV):
         root=navigate(name)
         verify_navigation(root)
+        if name=="ภาพรวม":
+            for duplicate in ("นำเข้าเอกสาร","เริ่มวิเคราะห์ทั้งหมด","วิเคราะห์ทั้งหมด","ดูรายงาน","ดูเอกสารทั้งหมด"):
+                assert not find(root,duplicate,"android.widget.Button"), "Duplicate dashboard action: "+duplicate
+        if name=="เอกสาร":
+            for action in ("นำเข้าเอกสาร","วิเคราะห์ทั้งหมด"):
+                assert len(find(root,action,"android.widget.Button"))==1, "Missing or duplicate document action: "+action
         capture(key+"-"+str(idx),root)
     # Connect is a settings subpage, including in the offline build.
     root=navigate("ตั้งค่า")
     tap(reveal_button("เปิดหน้า Connect"))
     root=wait_for("Connect","android.widget.TextView")
     capture(key+"-connect",root)
+    shell("input","keyevent","4")
+    wait_for("ตั้งค่า","android.widget.TextView")
+    tap(reveal_button("จัดการโมเดล AI"))
+    root=wait_for("โมเดล AI","android.widget.TextView")
+    for label in ("OCR","Vision","Text AI"):
+        wait_for(label,"android.widget.TextView")
+    capture(key+"-models",tree())
+    if key=="tablet-landscape":
+        # Use the empty offline build: disable image AI, save, restart and verify the saved selection.
+        root=wait_for("ภาพอัตโนมัติ")
+        tap(find(root,"ภาพอัตโนมัติ")[0])
+        root=wait_for("ไม่ใช้ AI ภาพ")
+        tap(find(root,"ไม่ใช้ AI ภาพ")[0])
+        tap(reveal_button("บันทึก"))
+        wait_for("บันทึกโมเดลแล้ว","android.widget.TextView")
+        shell("am","force-stop",PKG)
+        shell("am","start","-W","-n",PKG+"/.MainActivity")
+        wait_for("ภาพรวม","android.widget.TextView")
+        navigate("ตั้งค่า")
+        tap(reveal_button("จัดการโมเดล AI"))
+        wait_for("ไม่ใช้ AI ภาพ")
+        capture(key+"-models-restored",tree())
+        tap(find(tree(),"ไม่ใช้ AI ภาพ")[0])
+        tap(find(wait_for("ภาพอัตโนมัติ"),"ภาพอัตโนมัติ")[0])
+        tap(reveal_button("บันทึก"))
     shell("input","keyevent","4")
     wait_for("ตั้งค่า","android.widget.TextView")
     print("PASS", key, flush=True)

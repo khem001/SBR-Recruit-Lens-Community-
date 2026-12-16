@@ -1,0 +1,3 @@
+# Three independent model roles
+
+OCR: Tesseract base reader always remains, optional GLM-OCR supplemental image transcription. Vision: separate Qwen visual model or off. Text: Qwen or explicitly opted-in Gemma after probes, or off. Auto mode selects at most one model per role. Sequential runtime release; no added thermal control. Previous GLM-as-Vision selection migrates to OCR and Vision off. Cache completion includes all three saved choices; no cross-model fallback in manual mode. Existing results preserved. Offline UI exposes the selection settings for smoke tests; native model install still requires native runtime. Test includes saving a setting across restart. Typhoon not implemented yet; no placeholder control.

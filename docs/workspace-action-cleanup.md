@@ -1,0 +1,3 @@
+# Workspace action cleanup
+
+Dashboard shows system state, counts and recent documents. Main navigation and recent rows replace duplicate navigation shortcuts. Import and analyze-all live in Documents only. Selected-workspace analysis uses the existing resumable reader action; latest readable page remains available under reader More. Local model import is a single picker with the same five existing request IDs; no importer is removed. Connect does not recreate button styling when the action label has not changed. Offline UI smoke now checks absence of duplicate dashboard actions and one copy of each document action. Actual device review and CI pending. No data or model paths changed.

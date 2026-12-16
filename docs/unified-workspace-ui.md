@@ -1,0 +1,3 @@
+# Unified workspace UI
+
+Shared WorkspaceUi tokens and controls are used by MainActivity and GoogleConnectPanel. All seven workspace pages use the same heading helper; subpages retain the same back action. Primary, secondary, disabled and pressed button styling is centralized. Edit fields, checkboxes and selectors share the same palette, minimum height and spacing. Menu collapse control follows navigation items. Existing adaptive layout, model selection, document processing, data paths, Connect scopes and app identity remain unchanged. No new main menu, no new thermal logic. CI and real-device visual review are required. Typhoon lab remains a separate branch pending runtime validation.
