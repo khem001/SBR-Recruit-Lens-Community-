@@ -110,8 +110,7 @@ final class GoogleConnectPanel {
  private void renderControls(){
   boolean edit=!enabled&&!authorizing;
   configuration.setVisibility(edit?View.VISIBLE:View.GONE);
-  start.setText(enabled?"ตัดการเชื่อมต่อ":"เชื่อมต่อ Google");
-  style(start,!enabled);start.setEnabled(!authorizing&&(enabled||!running));
+  String action=enabled?"ตัดการเชื่อมต่อ":"เชื่อมต่อ Google";if(!action.contentEquals(start.getText())){start.setText(action);style(start,!enabled);}start.setEnabled(!authorizing&&(enabled||!running));
   queueStatus.setVisibility(enabled&&downloadEnabled?View.VISIBLE:View.GONE);
   retry.setVisibility(enabled&&downloadEnabled&&retryNeeded?View.VISIBLE:View.GONE);
   retry.setEnabled(enabled&&!running&&retryNeeded&&!lastSource.isEmpty());
