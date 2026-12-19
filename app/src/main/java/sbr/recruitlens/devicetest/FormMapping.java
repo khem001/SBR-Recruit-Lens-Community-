@@ -11,7 +11,7 @@ final class FormMapping {
   if(s.equals("score")||s.equals("คะแนน")||s.equals("คะแนนรวม")||s.equals("total score")||s.equals("quiz score")||s.equals("คะแนนแบบทดสอบ"))return Role.FORM_SCORE;
   if(s.contains("portfolio")||s.contains("portfoilo")||s.contains("พอร์ตโฟลิโอ")||s.contains("พอร์ตฟอลิโอ")||s.contains("ตัวอย่างผลงาน")||s.contains("แฟ้มสะสมผลงาน")||s.contains("แนบผลงาน"))return Role.PORTFOLIO;
   if(s.contains("resume")||s.matches(".*\\bcv\\b.*")||s.contains("เรซูเม่")||s.contains("เรซูเม")||s.contains("ประวัติย่อ")||(s.contains("แนบ")&&s.contains("ประวัติการทำงาน")))return Role.RESUME;
-  if(s.contains("ตำแหน่ง")&&(s.contains("สมัคร")||s.contains("สนใจ")||s.equals("ตำแหน่งงาน"))||s.equals("position")||s.contains("position applied")||s.contains("job applied"))return Role.POSITION;
+  if(!s.contains("ทำไม")&&!s.contains("เหตุผล")&&!s.contains("เพราะอะไร")&&!s.contains("อย่างไร")&&s.contains("ตำแหน่ง")&&(s.contains("สมัคร")||s.contains("สนใจ")||s.equals("ตำแหน่งงาน"))||s.equals("position")||s.contains("position applied")||s.contains("job applied"))return Role.POSITION;
   if(s.contains("ชื่อ นามสกุล")||s.contains("ชื่อและนามสกุล")||s.equals("ชื่อผู้สมัคร")||s.equals("full name")||s.equals("applicant name"))return Role.NAME;
   if(s.contains("อีเมล")||s.contains("อีเมล์")||s.equals("email")||s.equals("email address")||s.equals("e mail"))return Role.EMAIL;
   if(s.contains("เบอร์โทร")||s.contains("หมายเลขโทรศัพท์")||s.equals("phone")||s.equals("phone number"))return Role.PHONE;
