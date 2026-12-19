@@ -73,16 +73,18 @@ final class GoogleResponseSync {
   int inserted=0,seen=0,queued=0,downloadable=0,processable=0;Map<String,Integer> repeats=sweep.copyCounts();
   try(SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(new File(root,"responses.sqlite"),null)){
    db.execSQL("CREATE TABLE IF NOT EXISTS snapshots(source TEXT NOT NULL,row_hash TEXT NOT NULL,header_json TEXT NOT NULL,row_json TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(source,row_hash))");
-   createQueue(db);db.beginTransaction();
+   createQueue(db);RecruitmentStore.schema(db);db.beginTransaction();
    try{
+    RecruitmentStore.begin(db,source,first);int nameIndex=FormMapping.index(mapping,FormMapping.Role.NAME);
     for(int i=0;i<values.length();i++){
      if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelled");JSONArray row=values.optJSONArray(i);if(row==null)continue;boolean blank=true;for(int j=0;j<row.length();j++)if(!row.optString(j,"").trim().isEmpty()){blank=false;break;}if(blank)continue;
      seen++;String json=row.toString();String resumeCell=resume<0?"":row.optString(resume,"")+"\n"+links.getOrDefault(resume,Collections.emptyMap()).getOrDefault(i,""),portfolioCell=portfolio<0?"":row.optString(portfolio,"")+"\n"+links.getOrDefault(portfolio,Collections.emptyMap()).getOrDefault(i,"");String hash=sha(head+"\n"+json+(attachments&&mappingValid?"\n"+resumeCell+"\n"+portfolioCell:""));int occurrence=repeats.merge(hash,1,Integer::sum);
      ContentValues v=new ContentValues();v.put("source",source);v.put("row_hash",hash+":"+occurrence);v.put("header_json",head);v.put("row_json",json);v.put("created",System.currentTimeMillis());
      if(db.insertWithOnConflict("snapshots",null,v,SQLiteDatabase.CONFLICT_IGNORE)>=0)inserted++;
+     RecruitmentStore.stage(db,source,first+i,hash+":"+occurrence,nameIndex<0?"":row.optString(nameIndex,"").trim(),position<0?"":row.optString(position,"").trim(),!resumeCell.trim().isEmpty(),!portfolioCell.trim().isEmpty());
      {ContentValues pos=new ContentValues();pos.put("source",source);pos.put("row_key",hash+":"+occurrence);String name=position<0?"":row.optString(position,"").trim();pos.put("position",name.length()<=200?name:"");db.insertWithOnConflict("row_positions",null,pos,SQLiteDatabase.CONFLICT_REPLACE);String external=identity<0?"":row.optString(identity,"").trim();String stable=external.isEmpty()||external.length()>200?"":sha(identityName+"\n"+external+"\n"+name);if(attachments&&resume>=0)queueCell(db,source,hash+":"+occurrence,stable,"Resume",resumeCell);if(attachments&&portfolio>=0)queueCell(db,source,hash+":"+occurrence,stable,"Portfolio",portfolioCell);}
     }
-    if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelled");queued=countPending(db,source);downloadable=countEligible(db,source,"queued");processable=countEligible(db,source,"downloaded");db.setTransactionSuccessful();
+    if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelled");if(!sweep.more(last,grid))RecruitmentStore.publish(db,source);queued=countPending(db,source);downloadable=countEligible(db,source,"queued");processable=countEligible(db,source,"downloaded");db.setTransactionSuccessful();
    }finally{db.endTransaction();}
   }
   boolean more=sweep.more(last,grid);sweep.commit(last,grid,repeats);sweepHeader=head;

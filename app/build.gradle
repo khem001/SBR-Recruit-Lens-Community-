@@ -7,8 +7,8 @@ android {
         applicationId 'sbr.recruitlens.devicetest'
         minSdk 26
         targetSdk 35
-        versionCode (project.hasProperty("nativeEngine") ? 27 : 14)
-        versionName (project.hasProperty('nativeEngine') ? '2.6-form-mapping-lab-dev' : '2.6-offline-dev')
+        versionCode (project.hasProperty("nativeEngine") ? 28 : 15)
+        versionName (project.hasProperty('nativeEngine') ? '2.6-recruitment-lab-dev' : '2.6-offline-dev')
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

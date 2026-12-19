@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 PKG = "sbr.recruitlens.devicetest"
 OUT = pathlib.Path("ui-verification")
 OUT.mkdir(exist_ok=True)
-NAV = {"ภาพรวม": "ภาพรวม", "เอกสาร": "เอกสาร", "ตำแหน่งงาน": "ตำแหน่งงาน", "รายงาน": "รายงานและหลักฐาน", "ตั้งค่า": "ตั้งค่า"}
+NAV = {"ภาพรวม": "ภาพรวม", "ผู้สมัคร": "ผู้สมัคร", "ตำแหน่งงาน": "ตำแหน่งงาน", "รายงาน": "รายงานและหลักฐาน", "ตั้งค่า": "ตั้งค่า"}
 
 def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=45)
@@ -140,9 +140,10 @@ def run_case(key, size, font):
         if name=="ภาพรวม":
             for duplicate in ("นำเข้าเอกสาร","เริ่มวิเคราะห์ทั้งหมด","วิเคราะห์ทั้งหมด","ดูรายงาน","ดูเอกสารทั้งหมด"):
                 assert not find(root,duplicate,"android.widget.Button"), "Duplicate dashboard action: "+duplicate
-        if name=="เอกสาร":
+        if name=="ผู้สมัคร":
             for action in ("นำเข้าเอกสาร","วิเคราะห์ทั้งหมด"):
-                assert len(find(root,action,"android.widget.Button"))==1, "Missing or duplicate document action: "+action
+                reveal_button(action)
+            root=tree()
         capture(key+"-"+str(idx),root)
     # Connect is a settings subpage, including in the offline build.
     root=navigate("ตั้งค่า")

@@ -25,13 +25,14 @@ final class GoogleConnectPanel {
  private final TextView status,queueStatus;private final Button retry;private String lastSource="";
  private final EditText link,tab,resumeHeader,portfolioHeader,positionHeader,identityHeader;private final CheckBox attachments,wifiOnly;private final android.content.SharedPreferences settings;private volatile boolean wifiRequired=true;
  interface AttachmentHandler {void ready(GoogleResponseSync sync,String source,String token,BooleanSupplier cancelled,int downloads,int processing);}
- private final AttachmentHandler receiver;private final BooleanSupplier canAuthorize;
+ private final AttachmentHandler receiver;private final BooleanSupplier canAuthorize;private final Runnable inboxChanged;
  private final Button start,advancedToggle,viewAnswers;private boolean mappingReview;private AlertDialog mappingDialog;
  interface MappingAi {void suggest(List<String> headers,java.util.function.Consumer<FormMapping.Role[]> done);}
  private final MappingAi mappingAi;private final LinearLayout configuration,advanced;
  private volatile boolean foreground,enabled,closed;private volatile boolean running,authorizing;private boolean downloadEnabled;private volatile long epoch;private long delay=ConnectPolicy.ACTIVE_MS;private String resumeColumn="",portfolioColumn="",positionColumn="",identityColumn="";
  private String token="",id="",sheetTab="";
- GoogleConnectPanel(Activity a,LinearLayout parent,File root,AttachmentHandler receiver,BooleanSupplier canAuthorize,MappingAi mappingAi){
+ GoogleConnectPanel(Activity a,LinearLayout parent,File root,AttachmentHandler receiver,BooleanSupplier canAuthorize,MappingAi mappingAi,Runnable inboxChanged){
+  this.inboxChanged=inboxChanged;
   this.mappingAi=mappingAi;
   activity=a;sync=new GoogleResponseSync(root);this.receiver=receiver;this.canAuthorize=canAuthorize;settings=a.getSharedPreferences("google-source",Activity.MODE_PRIVATE);
   status=new TextView(a);WorkspaceUi.status(status);status.setText("ยังไม่ได้เชื่อมต่อ");parent.addView(status);
@@ -96,7 +97,7 @@ final class GoogleConnectPanel {
      if(ConnectPolicy.requiresUser(code)){disconnect("เข้าถึงชีตไม่ได้ (HTTP "+code+") · ตรวจสิทธิ์ ลิงก์ หรืออนุญาตอีกครั้ง");return;}
     }
     if(failure!=null){delay=ConnectPolicy.backoff(delay);setStatus("เชื่อมต่อสะดุด · ลองใหม่อัตโนมัติ");}
-    else{if(!completed.mappingValid){if(foreground)reviewMapping(completed);return;}lastSource=completed.source;retryNeeded=summary!=null&&summary.retryable>0;if(summary!=null)setQueue(summary.text);renderControls();delay=ConnectPolicy.nextDelay(completed.more,completed.added,completed.downloadable,completed.processable);setStatus("เชื่อมต่อแล้ว · "+(completed.more?"กำลังอ่านข้อมูลต่อ":"ตรวจข้อมูลรอบล่าสุดเสร็จ")+"\nพบ "+completed.rows+" รายการในช่วงนี้ · ใหม่ "+completed.added+(completed.capped?" · จำกัด 20,000 แถว":"")+(downloadEnabled?(completed.mappingValid?" · รอไฟล์ "+completed.queued:" · ตรวจชื่อคอลัมน์ไฟล์แนบในรายละเอียดการนำเข้า"):""));if(downloadEnabled&&completed.mappingValid&&completed.queued>0&&foreground)receiver.ready(sync,completed.source,access,()->ConnectPolicy.cancelled(epoch,current,foreground,enabled,closed,networkAllowed()),completed.downloadable,completed.processable);}
+    else{if(!completed.mappingValid){if(foreground)reviewMapping(completed);return;}lastSource=completed.source;retryNeeded=summary!=null&&summary.retryable>0;if(summary!=null)setQueue(summary.text);renderControls();delay=ConnectPolicy.nextDelay(completed.more,completed.added,completed.downloadable,completed.processable);setStatus("เชื่อมต่อแล้ว · "+(completed.more?"กำลังอ่านข้อมูลต่อ":"ตรวจข้อมูลรอบล่าสุดเสร็จ")+"\nพบ "+completed.rows+" รายการในช่วงนี้ · ใหม่ "+completed.added+(completed.capped?" · จำกัด 20,000 แถว":"")+(downloadEnabled?(completed.mappingValid?" · รอไฟล์ "+completed.queued:" · ตรวจชื่อคอลัมน์ไฟล์แนบในรายละเอียดการนำเข้า"):""));if(!completed.more&&foreground)inboxChanged.run();if(downloadEnabled&&completed.mappingValid&&completed.queued>0&&foreground)receiver.ready(sync,completed.source,access,()->ConnectPolicy.cancelled(epoch,current,foreground,enabled,closed,networkAllowed()),completed.downloadable,completed.processable);}
     schedule(delay);
    });
   });
