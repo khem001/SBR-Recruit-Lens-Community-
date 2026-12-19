@@ -88,9 +88,11 @@ public final class MainActivity extends Activity {
 
   LinearLayout about=section(setup,"เกี่ยวกับแอป");label(about,"SBR Recruit Lens V2.5 Lab",15,INK);label(about,"รุ่นทดสอบ",13,MUTED);
   pageHeader(models,"โมเดล AI",true);addModelChoices(models);if(NativeMnn.available())addPlayground(models);else label(models,"รุ่นนี้รองรับ OCR พื้นฐาน",13,MUTED);
-  adaptWorkspace();openScreen(0);task(()->{installBundledLanguages();LibraryRestore.cleanup(root);migrateWorkspace();GoogleTransferQueue.cleanupInterrupted(root);refresh();resumeInterruptedImport();});
+  adaptWorkspace();openScreen(0);openDownloadIntent(getIntent());task(()->{installBundledLanguages();LibraryRestore.cleanup(root);migrateWorkspace();GoogleTransferQueue.cleanupInterrupted(root);refresh();resumeInterruptedImport();});
  }
  @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("pendingImportJd",pendingImportJd);b.putBoolean("pendingImportAuto",pendingImportAuto);}
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);openDownloadIntent(intent);}
+ private void openDownloadIntent(Intent intent){if(intent!=null&&ModelDownloadService.OPEN_DOWNLOADS.equals(intent.getAction())&&downloadStatus!=null){openScreen(4);workspaceScroll.post(()->workspaceScroll.scrollTo(0,0));}}
  @Override protected void onResume(){super.onResume();ModelDownloadService.recover(this);ModelDownloadService.observe(downloadListener);renderDownload();if(googleConnect!=null)googleConnect.resume();}
  @Override protected void onPause(){ModelDownloadService.unobserve(downloadListener);if(googleConnect!=null)googleConnect.pause();super.onPause();}
  @Override protected void onDestroy(){ModelDownloadService.unobserve(downloadListener);if(googleConnect!=null)googleConnect.close();super.onDestroy();}

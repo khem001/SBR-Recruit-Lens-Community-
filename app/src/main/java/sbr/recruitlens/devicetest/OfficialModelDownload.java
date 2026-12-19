@@ -76,7 +76,7 @@ final class OfficialModelDownload {
      finally{out.getFD().sync();}
     }
     if(copied!=size)throw new IOException("Incomplete download; retry to continue");
-    if(!valid(tmp,e,stop)){Files.deleteIfExists(tmp.toPath());throw new IOException("Hash mismatch: "+name);}
+    progress.update("verify",done+copied,total);if(!valid(tmp,e,stop)){Files.deleteIfExists(tmp.toPath());throw new IOException("Hash mismatch: "+name);}
     Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
    }finally{c.disconnect();}done+=size;
   }

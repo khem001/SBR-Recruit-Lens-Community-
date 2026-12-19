@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Explicit user-started transfer; no Activity, model inference, or document access. */
 public final class ModelDownloadService extends Service {
  private static final String CHANNEL="model-downloads", PAUSE="sbr.recruitlens.PAUSE", START="sbr.recruitlens.DOWNLOAD";
+ static final String OPEN_DOWNLOADS="sbr.recruitlens.OPEN_DOWNLOADS";
  private static final int NOTICE=3201;
  private static final AtomicBoolean ACTIVE=new AtomicBoolean();
  private static final ExecutorService WORKER=Executors.newSingleThreadExecutor();
@@ -25,7 +26,7 @@ public final class ModelDownloadService extends Service {
   final String id,message;final long done,total,speed;final boolean active;
   Snapshot(String i,String m,long d,long t,long s,boolean a){id=i;message=m;done=d;total=t;speed=s;active=a;}
   int percent(){return total>0?(int)Math.min(100,100*done/total):0;}
-  String display(){return message+(total>0?String.format(Locale.ROOT," · %.2f / %.2f GB",done/1e9,total/1e9):"")+(speed>0?String.format(Locale.ROOT," · %.1f MB/s · เหลือประมาณ %d นาที",speed/1e6,Math.max(1,(total-done)/speed/60)):"");}
+  String display(){return message+(total>0?String.format(Locale.ROOT," · %d%% · %.2f / %.2f GB",percent(),done/1e9,total/1e9):"")+(active&&speed>0&&done<total?String.format(Locale.ROOT," · %.1f MB/s · เหลือประมาณ %d นาที",speed/1e6,Math.max(1,(total-done)/speed/60)):"");}
  }
  static boolean active(){return ACTIVE.get();}
  static Snapshot snapshot(){return state;}
@@ -43,7 +44,7 @@ public final class ModelDownloadService extends Service {
  static void pause(Context c){if(active())try{c.startService(new Intent(c,ModelDownloadService.class).setAction(PAUSE));}catch(RuntimeException ignored){}}
  @Override public IBinder onBind(Intent i){return null;}
  @Override public int onStartCommand(Intent i,int flags,int startId){
-  if(i!=null&&PAUSE.equals(i.getAction())){if(!started&&!active())stopSelf();else stop.set(true);return START_NOT_STICKY;}if(started)return START_NOT_STICKY;started=true;
+  if(i!=null&&PAUSE.equals(i.getAction())){if(!started&&!active())stopSelf();else {stop.set(true);Snapshot old=state;showProgress(new Snapshot(old.id,"กำลังพักดาวน์โหลด",old.done,old.total,0,true));}return START_NOT_STICKY;}if(started)return START_NOT_STICKY;started=true;
   String id=i==null?"":i.getStringExtra("id");if(id==null||title(id).isEmpty()){ACTIVE.set(false);stopSelf();return START_NOT_STICKY;}
   NotificationManager nm=getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel(CHANNEL,"ดาวน์โหลดโมเดล",NotificationManager.IMPORTANCE_LOW));
@@ -54,18 +55,21 @@ public final class ModelDownloadService extends Service {
   WORKER.execute(()->runTransfer(id));return START_NOT_STICKY;
  }
  private Notification notification(Snapshot s){
-  PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+  PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).setAction(OPEN_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   PendingIntent halt=PendingIntent.getService(this,1,new Intent(this,ModelDownloadService.class).setAction(PAUSE),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title(s.id)).setContentText(s.display()).setContentIntent(open).setOnlyAlertOnce(true).setOngoing(s.active);
-  if(s.active)b.setProgress(100,s.percent(),s.total<=0).addAction(android.R.drawable.ic_media_pause,"พัก",halt);
+  Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_model_transfer).setColor(0xff7046d9).setContentTitle("ดาวน์โหลดโมเดล · "+title(s.id)).setContentText(s.display()).setStyle(new Notification.BigTextStyle().bigText(s.display())).setContentIntent(open).setOnlyAlertOnce(true).setShowWhen(false).setCategory(Notification.CATEGORY_PROGRESS).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(s.active).setAutoCancel(!s.active);
+  if(Build.VERSION.SDK_INT>=31&&s.active)b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+  if(s.active){b.setProgress(100,s.percent(),s.total<=0);if(!stop.get())b.addAction(android.R.drawable.ic_media_pause,"พัก",halt);}else b.addAction(android.R.drawable.ic_menu_view,"เปิดคลังโมเดล",open);
   return b.build();
  }
+ private void showProgress(Snapshot s){publish(s);MAIN.post(()->{if(active()&&!timedOut&&state==s)try{getSystemService(NotificationManager.class).notify(NOTICE,notification(s));}catch(SecurityException ignored){}});}
  private void update(String id,String phase,long done,long total){
-  long now=SystemClock.elapsedRealtime();if(now-lastUpdate<800&&done!=total)return;
+  if(stop.get())return;
+  boolean verifying="verify".equals(phase);if(verifying&&state.total>0){done=state.done;total=state.total;}
+  long now=SystemClock.elapsedRealtime();if(now-lastUpdate<1000&&!(done==total&&state.done!=total)&&!(verifying&&!state.message.equals("ตรวจความถูกต้อง")))return;
   if(lastSpeedTime!=0&&now>lastSpeedTime&&done>=lastBytes&&!"verify".equals(phase))rate=(done-lastBytes)*1000/Math.max(1,now-lastSpeedTime);else rate=0;
   lastBytes=done;lastSpeedTime=now;lastUpdate=now;
-  Snapshot s=new Snapshot(id,"verify".equals(phase)?"ตรวจความถูกต้อง":"กำลังดาวน์โหลด",done,total,rate,true);publish(s);
-  MAIN.post(()->{if(active()&&!timedOut)try{getSystemService(NotificationManager.class).notify(NOTICE,notification(s));}catch(SecurityException ignored){}});
+  showProgress(new Snapshot(id,verifying?"ตรวจความถูกต้อง":"กำลังดาวน์โหลด",done,total,verifying?0:rate,true));
  }
  private void transfer(String id,File root)throws Exception{
   OfficialModelDownload.Progress progress=(n,d,t)->update(id,n,d,t);
@@ -87,13 +91,13 @@ public final class ModelDownloadService extends Service {
    File root=new File(getNoBackupFilesDir(),"device-test");
    for(int n=0;;n++){
     try{transfer(id,root);complete=true;message="ดาวน์โหลดเสร็จ · พร้อมทดสอบ";break;}
-    catch(Exception e){if(stop.get()||!temporary(e)||n>=3)throw e;publish(new Snapshot(id,"เครือข่ายสะดุด · กำลังลองใหม่",state.done,state.total,0,true));for(int tick=0;tick<Math.min(30,5*(1<<n));tick++){OfficialModelDownload.cancel(stop);Thread.sleep(1000);}}
+    catch(Exception e){if(stop.get()||!temporary(e)||n>=3)throw e;showProgress(new Snapshot(id,"เครือข่ายสะดุด · กำลังลองใหม่",state.done,state.total,0,true));for(int tick=0;tick<Math.min(30,5*(1<<n));tick++){OfficialModelDownload.cancel(stop);Thread.sleep(1000);}}
    }
   }catch(Exception|LinkageError e){String reason=e.getMessage();message=stop.get()?"พักแล้ว · ดาวน์โหลดต่อได้":reason!=null&&(reason.contains("storage")||reason.contains("disk space"))?"พื้นที่ไม่เพียงพอ · ดาวน์โหลดต่อได้":"ดาวน์โหลดไม่สำเร็จ · ลองใหม่ได้"; }
   finally{
    if(complete)getSharedPreferences("model-download",0).edit().remove("pending").commit();
    final boolean finished=complete;final String text=message;Snapshot old=state;
-   MAIN.post(()->{if(lock!=null&&lock.isHeld())lock.release();if(!timedOut){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}ACTIVE.set(false);publish(new Snapshot(id,text,finished?old.total:old.done,old.total,0,false));});
+   MAIN.post(()->{if(lock!=null&&lock.isHeld())lock.release();if(!timedOut){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}ACTIVE.set(false);Snapshot result=new Snapshot(id,text,finished?old.total:old.done,old.total,0,false);publish(result);try{getSystemService(NotificationManager.class).notify(NOTICE,notification(result));}catch(SecurityException ignored){}});
   }
  }
  @Override public void onTimeout(int startId,int fgsType){timedOut=true;stop.set(true);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
