@@ -147,22 +147,22 @@ final class GoogleResponseSync {
    ContentValues relation=new ContentValues();relation.put("attachment_key",key);relation.put("source",source);relation.put("row_key",row);db.insertWithOnConflict("attachment_snapshots",null,relation,SQLiteDatabase.CONFLICT_IGNORE);
   }
  }
- private static int countPending(SQLiteDatabase db,String source){try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM attachments WHERE source=? AND state IN ('queued','downloaded')",new String[]{source})){return c.moveToFirst()?c.getInt(0):0;}}
- private static int countEligible(SQLiteDatabase db,String source,String state){try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM attachments WHERE source=? AND state=? AND retry_at<=?",new String[]{source,state,Long.toString(System.currentTimeMillis())})){return c.moveToFirst()?c.getInt(0):0;}}
+ private static int countPending(SQLiteDatabase db,String source){try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM attachments WHERE source=? AND state IN ('queued','downloaded') AND EXISTS(SELECT 1 FROM attachment_snapshots l JOIN applications_current c ON c.source=l.source AND c.row_key=l.row_key WHERE l.attachment_key=attachments.attachment_key)",new String[]{source})){return c.moveToFirst()?c.getInt(0):0;}}
+ private static int countEligible(SQLiteDatabase db,String source,String state){try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM attachments WHERE source=? AND state=? AND retry_at<=? AND EXISTS(SELECT 1 FROM attachment_snapshots l JOIN applications_current c ON c.source=l.source AND c.row_key=l.row_key WHERE l.attachment_key=attachments.attachment_key)",new String[]{source,state,Long.toString(System.currentTimeMillis())})){return c.moveToFirst()?c.getInt(0):0;}}
  private SQLiteDatabase openQueue()throws IOException{
   if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create inbox");
-  SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(new File(root,"responses.sqlite"),null);createQueue(db);return db;
+  SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(new File(root,"responses.sqlite"),null);createQueue(db);RecruitmentStore.schema(db);return db;
  }
  Attachment next(String source)throws IOException{return nextState(source,"queued");}
  Attachment nextDownloaded(String source)throws IOException{return nextState(source,"downloaded");}
  private Attachment nextState(String source,String state)throws IOException{
-  try(SQLiteDatabase db=openQueue();Cursor c=db.query("attachments",new String[]{"attachment_key","source","file_id","role","batch_id","attempts"},"source=? AND state=? AND retry_at<=?",new String[]{source,state,Long.toString(System.currentTimeMillis())},null,null,"created, attachment_key","1")){
+  try(SQLiteDatabase db=openQueue();Cursor c=db.query("attachments",new String[]{"attachment_key","source","file_id","role","batch_id","attempts"},"source=? AND state=? AND retry_at<=? AND EXISTS(SELECT 1 FROM attachment_snapshots l JOIN applications_current c ON c.source=l.source AND c.row_key=l.row_key WHERE l.attachment_key=attachments.attachment_key)",new String[]{source,state,Long.toString(System.currentTimeMillis())},null,null,"created, attachment_key","1")){
    return c.moveToFirst()?new Attachment(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getInt(5)):null;
   }
  }
  List<Attachment> queuedDownloads(String source,int limit)throws IOException{
   ArrayList<Attachment> out=new ArrayList<>();
-  try(SQLiteDatabase db=openQueue();Cursor c=db.query("attachments",new String[]{"attachment_key","source","file_id","role","batch_id","attempts"},"source=? AND state='queued' AND retry_at<=?",new String[]{source,Long.toString(System.currentTimeMillis())},null,null,"created, attachment_key",Integer.toString(Math.max(1,Math.min(3,limit))))){
+  try(SQLiteDatabase db=openQueue();Cursor c=db.query("attachments",new String[]{"attachment_key","source","file_id","role","batch_id","attempts"},"source=? AND state='queued' AND retry_at<=? AND EXISTS(SELECT 1 FROM attachment_snapshots l JOIN applications_current c ON c.source=l.source AND c.row_key=l.row_key WHERE l.attachment_key=attachments.attachment_key)",new String[]{source,Long.toString(System.currentTimeMillis())},null,null,"created, attachment_key",Integer.toString(Math.max(1,Math.min(3,limit))))){
    while(c.moveToNext())out.add(new Attachment(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getInt(5)));
   }return out;
  }
@@ -189,7 +189,7 @@ final class GoogleResponseSync {
  }
  static final class QueueSummary{final String text;final int retryable;QueueSummary(String text,int retryable){this.text=text;this.retryable=retryable;}}
  QueueSummary queueSummary(String source)throws IOException{
-  try(SQLiteDatabase db=openQueue();Cursor c=db.rawQuery("SELECT state,COUNT(*) FROM attachments WHERE source=? GROUP BY state",new String[]{source})){
+  try(SQLiteDatabase db=openQueue();Cursor c=db.rawQuery("SELECT state,COUNT(*) FROM attachments WHERE source=? AND EXISTS(SELECT 1 FROM attachment_snapshots l JOIN applications_current c ON c.source=l.source AND c.row_key=l.row_key WHERE l.attachment_key=attachments.attachment_key) GROUP BY state",new String[]{source})){
    Map<String,Integer> states=new HashMap<>();while(c.moveToNext())states.put(c.getString(0),c.getInt(1));
    int retryable=states.getOrDefault("missing",0)+states.getOrDefault("denied",0)+states.getOrDefault("failed",0);return new QueueSummary("รอดาวน์โหลด "+states.getOrDefault("queued",0)+" · รออ่าน "+states.getOrDefault("downloaded",0)+" · นำเข้าแล้ว "+states.getOrDefault("imported",0)+(retryable>0?" · ลองใหม่ "+retryable:"")+(states.getOrDefault("unsupported",0)>0?" · ไม่รองรับ "+states.get("unsupported"):""),retryable);
   }
