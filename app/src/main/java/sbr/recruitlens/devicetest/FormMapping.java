@@ -5,7 +5,7 @@ import java.text.Normalizer;
 final class FormMapping {
  enum Role { OTHER, NAME, EMAIL, PHONE, POSITION, RESUME, PORTFOLIO, FORM_SCORE, TIMESTAMP, RESPONSE_ID }
  static final String[] LABELS={"คำตอบอื่น / เก็บต้นฉบับ","ชื่อผู้สมัคร","อีเมล","เบอร์โทรศัพท์","ตำแหน่งงาน","Resume","Portfolio","คะแนนจากฟอร์ม (ไม่ใช่คะแนน JD)","เวลาส่งฟอร์ม","รหัสใบสมัครถาวร"};
- static String normal(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("[\\p{P}\\p{Z}\\s]+"," ").trim();}
+ static String normal(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFKC).replace("\u0e4d\u0e32","\u0e33").toLowerCase(Locale.ROOT).replaceAll("[\\p{P}\\p{Z}\\s]+"," ").trim();}
  static Role hint(String header){
   String s=normal(header);
   if(s.equals("score")||s.equals("คะแนน")||s.equals("คะแนนรวม")||s.equals("total score")||s.equals("quiz score")||s.equals("คะแนนแบบทดสอบ"))return Role.FORM_SCORE;
