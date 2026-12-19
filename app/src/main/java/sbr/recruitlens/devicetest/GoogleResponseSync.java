@@ -64,7 +64,10 @@ final class GoogleResponseSync {
   List<String> headers=new ArrayList<>();for(int i=0;i<header.length();i++)headers.add(header.optString(i,""));
   String head=header.toString();
   if(first>2&&!head.equals(sweepHeader)){sweep.reset();throw new IOException("Sheet header changed; restart sweep");}
-  int resume=sbr.recruitlens.v06.DriveAttachmentLinks.uniqueHeader(headers,resumeHeader),portfolio=sbr.recruitlens.v06.DriveAttachmentLinks.uniqueHeader(headers,portfolioHeader);int position=sbr.recruitlens.v06.DriveAttachmentLinks.uniqueHeader(headers,positionHeader);if(position==resume||position==portfolio)position=-1;int identity=identityHeader.isEmpty()?-1:sbr.recruitlens.v06.DriveAttachmentLinks.uniqueHeader(headers,identityHeader);if(identity==resume||identity==portfolio||identity==position)identity=-1;boolean mappingValid=(identityHeader.isEmpty()||identity>=0)&&(!resumeHeader.isEmpty()||!portfolioHeader.isEmpty())&&(resumeHeader.isEmpty()||resume>=0)&&(portfolioHeader.isEmpty()||portfolio>=0)&&(resume<0||portfolio<0||resume!=portfolio);
+  FormMapping.Role[] mapping=approvedMapping(source,headers);
+  if(mapping==null){sweep.reset();return new Result(0,0,sweep.capped(grid),headers,0,false,source,0,0,false,first,last);}
+  int resume=FormMapping.index(mapping,FormMapping.Role.RESUME),portfolio=FormMapping.index(mapping,FormMapping.Role.PORTFOLIO),position=FormMapping.index(mapping,FormMapping.Role.POSITION),identity=FormMapping.index(mapping,FormMapping.Role.RESPONSE_ID);
+  boolean mappingValid=true;String identityName=identity<0?"":headers.get(identity);
   if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelled");
   if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create inbox");
   int inserted=0,seen=0,queued=0,downloadable=0,processable=0;Map<String,Integer> repeats=sweep.copyCounts();
@@ -77,7 +80,7 @@ final class GoogleResponseSync {
      seen++;String json=row.toString();String resumeCell=resume<0?"":row.optString(resume,"")+"\n"+links.getOrDefault(resume,Collections.emptyMap()).getOrDefault(i,""),portfolioCell=portfolio<0?"":row.optString(portfolio,"")+"\n"+links.getOrDefault(portfolio,Collections.emptyMap()).getOrDefault(i,"");String hash=sha(head+"\n"+json+(attachments&&mappingValid?"\n"+resumeCell+"\n"+portfolioCell:""));int occurrence=repeats.merge(hash,1,Integer::sum);
      ContentValues v=new ContentValues();v.put("source",source);v.put("row_hash",hash+":"+occurrence);v.put("header_json",head);v.put("row_json",json);v.put("created",System.currentTimeMillis());
      if(db.insertWithOnConflict("snapshots",null,v,SQLiteDatabase.CONFLICT_IGNORE)>=0)inserted++;
-     if(attachments&&mappingValid){ContentValues pos=new ContentValues();pos.put("source",source);pos.put("row_key",hash+":"+occurrence);String name=position<0?"":row.optString(position,"").trim();pos.put("position",name.length()<=200?name:"");db.insertWithOnConflict("row_positions",null,pos,SQLiteDatabase.CONFLICT_REPLACE);String external=identity<0?"":row.optString(identity,"").trim();String stable=external.isEmpty()||external.length()>200?"":sha(identityHeader+"\n"+external+"\n"+name);if(resume>=0)queueCell(db,source,hash+":"+occurrence,stable,"Resume",resumeCell);if(portfolio>=0)queueCell(db,source,hash+":"+occurrence,stable,"Portfolio",portfolioCell);}
+     {ContentValues pos=new ContentValues();pos.put("source",source);pos.put("row_key",hash+":"+occurrence);String name=position<0?"":row.optString(position,"").trim();pos.put("position",name.length()<=200?name:"");db.insertWithOnConflict("row_positions",null,pos,SQLiteDatabase.CONFLICT_REPLACE);String external=identity<0?"":row.optString(identity,"").trim();String stable=external.isEmpty()||external.length()>200?"":sha(identityName+"\n"+external+"\n"+name);if(attachments&&resume>=0)queueCell(db,source,hash+":"+occurrence,stable,"Resume",resumeCell);if(attachments&&portfolio>=0)queueCell(db,source,hash+":"+occurrence,stable,"Portfolio",portfolioCell);}
     }
     if(cancelled.getAsBoolean())throw new InterruptedIOException("Cancelled");queued=countPending(db,source);downloadable=countEligible(db,source,"queued");processable=countEligible(db,source,"downloaded");db.setTransactionSuccessful();
    }finally{db.endTransaction();}
@@ -106,6 +109,28 @@ final class GoogleResponseSync {
  static final class Attachment {
   final String key,source,fileId,role,batchId; final int attempts;
   Attachment(String k,String s,String f,String r,String b,int a){key=k;source=s;fileId=f;role=r;batchId=b;attempts=a;}
+ }
+ private static String headerJson(List<String> h){return new JSONArray(h).toString();}
+ private static void createMappings(SQLiteDatabase db){db.execSQL("CREATE TABLE IF NOT EXISTS form_mappings (source TEXT NOT NULL,header_json TEXT NOT NULL,roles_json TEXT NOT NULL,approved_at INTEGER NOT NULL,PRIMARY KEY(source,header_json))");}
+ FormMapping.Role[] approvedMapping(String source,List<String> headers)throws Exception{
+  try(SQLiteDatabase db=openQueue()){createMappings(db);try(Cursor c=db.query("form_mappings",new String[]{"roles_json"},"source=? AND header_json=?",new String[]{source,headerJson(headers)},null,null,null)){
+   if(!c.moveToFirst())return null;JSONArray j=new JSONArray(c.getString(0));FormMapping.Role[] r=new FormMapping.Role[j.length()];for(int i=0;i<r.length;i++)r[i]=FormMapping.Role.valueOf(j.getString(i));return FormMapping.valid(headers,r)?r:null;
+  }}
+ }
+ void approveMapping(String source,List<String> headers,FormMapping.Role[] roles)throws Exception{
+  if(!source.matches("[a-f0-9]{64}")||!FormMapping.valid(headers,roles))throw new IOException("Invalid mapping");
+  JSONArray j=new JSONArray();for(FormMapping.Role r:roles)j.put(r.name());
+  try(SQLiteDatabase db=openQueue()){createMappings(db);ContentValues v=new ContentValues();v.put("source",source);v.put("header_json",headerJson(headers));v.put("roles_json",j.toString());v.put("approved_at",System.currentTimeMillis());if(db.insertWithOnConflict("form_mappings",null,v,SQLiteDatabase.CONFLICT_REPLACE)<0)throw new IOException("Cannot save mapping");}
+ }
+ static final class FormAnswer{final String title,body;FormAnswer(String t,String b){title=t;body=b;}}
+ List<FormAnswer> recentAnswers(String source)throws Exception{
+  ArrayList<FormAnswer> out=new ArrayList<>();
+  try(SQLiteDatabase db=openQueue()){db.execSQL("CREATE TABLE IF NOT EXISTS snapshots(source TEXT NOT NULL,row_hash TEXT NOT NULL,header_json TEXT NOT NULL,row_json TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(source,row_hash))");try(Cursor c=db.query("snapshots",new String[]{"header_json","row_json","created"},"source=?",new String[]{source},null,null,"created DESC,row_hash","20")){
+   while(c.moveToNext()){JSONArray head=new JSONArray(c.getString(0)),row=new JSONArray(c.getString(1));StringBuilder b=new StringBuilder();String title="ใบสมัคร "+(out.size()+1);
+    for(int i=0;i<head.length();i++){String q=head.optString(i,""),v=row.optString(i,"");if(q.isEmpty())continue;FormMapping.Role hint=FormMapping.hint(q);if(hint==FormMapping.Role.NAME&&!v.isEmpty())title=v.substring(0,Math.min(v.length(),120));b.append(q).append(hint==FormMapping.Role.FORM_SCORE?" (คะแนนจากฟอร์ม ไม่ใช่คะแนน JD)":"").append("\\n").append(v.isEmpty()?"—":v.substring(0,Math.min(v.length(),4000))).append("\\n\\n");}
+    out.add(new FormAnswer(title,b.toString()));
+   }
+  }}return out;
  }
  private static void createQueue(SQLiteDatabase db){
   db.execSQL("CREATE TABLE IF NOT EXISTS attachment_snapshots (attachment_key TEXT NOT NULL,source TEXT NOT NULL,row_key TEXT NOT NULL,PRIMARY KEY(attachment_key,source,row_key))");

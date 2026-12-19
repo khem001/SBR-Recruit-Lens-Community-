@@ -31,6 +31,8 @@ jobs:
           java -cp /tmp/ai-test sbr.recruitlens.devicetest.TestModelChoice
           javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/ConnectPolicy.java scripts/TestConnectPolicy.java
           java -cp /tmp/ai-test sbr.recruitlens.devicetest.TestConnectPolicy
+          javac -encoding UTF-8 -d /tmp/ai-test app/src/main/java/sbr/recruitlens/devicetest/FormMapping.java scripts/TestFormMapping.java
+          java -cp /tmp/ai-test sbr.recruitlens.devicetest.TestFormMapping
       - name: Compile Android Java before native build
         run: gradle --no-daemon -PnativeEngine :app:compileDebugJavaWithJavac
       - name: Build experimental MNN JNI
