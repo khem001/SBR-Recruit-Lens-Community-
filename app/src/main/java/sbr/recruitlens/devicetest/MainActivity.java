@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
  private static final long MAX_LANGUAGE=100L*1024*1024;
  private final AtomicBoolean stop=new AtomicBoolean();
  private final ArrayList<Button> actions=new ArrayList<>();
- private TextView status, result;private TextView modelCenterStatus,gemmaState,modelChoiceSummary;private Spinner ocrChoice,visualChoice,textChoice;private Button gemmaAction,gemmaManage;private LinearLayout libraryRows,fileRows,reportRows,jdRows,readerCard,jdEditor;private int libraryOffset=0,reportOffset=0,jdOffset=0,fileOffset=0,reportFileOffset=0;private String pendingImportJd="";private boolean pendingImportAuto=true;private TextView inlineReport;private TextView docCount,jdCount,aiState,spaceInfo;private Button railToggle;private boolean railCollapsed;private final ArrayList<LinearLayout> responsiveRows=new ArrayList<>();private LinearLayout homeStats;private final Map<String,TextView> modelLabels=new LinkedHashMap<>();private final Map<String,Button> modelInstallButtons=new LinkedHashMap<>();private final Map<String,Button> modelManageButtons=new LinkedHashMap<>();private final Map<String,String> readinessAttempts=new ConcurrentHashMap<>();private LinearLayout recentRows;private EditText librarySearch;private String libraryQuery="";private Button continueReading; private String rawPage="",lastReport="",pendingExport="",documentReport=""; private TextView reportView,jdView,overview,jdSource,libraryStatus,routeStatus; private EditText jdTitle,jdTerms; private String currentJdId=""; private boolean jdApproved; private final ArrayList<LinearLayout> screens=new ArrayList<>(); private final ArrayList<Button> navButtons=new ArrayList<>(); private ScrollView workspaceScroll; private int screenIndex; private int selectedPage=-1;private sbr.recruitlens.v06.ModelRouter.Route selectedRoute=sbr.recruitlens.v06.ModelRouter.Route.SOURCE_REVIEW; private TextView pageLabel; private ProgressBar progress; private Button pause; private long lastProgressUpdate;
+ private TextView downloadStatus;private ProgressBar downloadProgress;private Button downloadPause,downloadResume;private final Runnable downloadListener=this::renderDownload;private TextView status, result;private TextView modelCenterStatus,gemmaState,modelChoiceSummary;private Spinner ocrChoice,visualChoice,textChoice;private Button gemmaAction,gemmaManage;private LinearLayout libraryRows,fileRows,reportRows,jdRows,readerCard,jdEditor;private int libraryOffset=0,reportOffset=0,jdOffset=0,fileOffset=0,reportFileOffset=0;private String pendingImportJd="";private boolean pendingImportAuto=true;private TextView inlineReport;private TextView docCount,jdCount,aiState,spaceInfo;private Button railToggle;private boolean railCollapsed;private final ArrayList<LinearLayout> responsiveRows=new ArrayList<>();private LinearLayout homeStats;private final Map<String,TextView> modelLabels=new LinkedHashMap<>();private final Map<String,Button> modelInstallButtons=new LinkedHashMap<>();private final Map<String,Button> modelManageButtons=new LinkedHashMap<>();private final Map<String,String> readinessAttempts=new ConcurrentHashMap<>();private LinearLayout recentRows;private EditText librarySearch;private String libraryQuery="";private Button continueReading; private String rawPage="",lastReport="",pendingExport="",documentReport=""; private TextView reportView,jdView,overview,jdSource,libraryStatus,routeStatus; private EditText jdTitle,jdTerms; private String currentJdId=""; private boolean jdApproved; private final ArrayList<LinearLayout> screens=new ArrayList<>(); private final ArrayList<Button> navButtons=new ArrayList<>(); private ScrollView workspaceScroll; private int screenIndex; private int selectedPage=-1;private sbr.recruitlens.v06.ModelRouter.Route selectedRoute=sbr.recruitlens.v06.ModelRouter.Route.SOURCE_REVIEW; private TextView pageLabel; private ProgressBar progress; private Button pause; private long lastProgressUpdate;
  private static final int PURPLE=WorkspaceUi.PURPLE, INK=WorkspaceUi.INK, MUTED=WorkspaceUi.MUTED, BG=WorkspaceUi.BG; private LinearLayout workspaceBody, navStrip, workFooter;private HorizontalScrollView navHost;private Button summaryTab,textTab; private TextView screenTitle;private GoogleConnectPanel googleConnect; private final int[] navPages={0,1,3,2,5}; private final String[] navNames={"ภาพรวม","เอกสาร","ตำแหน่งงาน","รายงาน","ตั้งค่า"}; private File root, langRoot; private SharedPreferences prefs; private boolean busy;
  private interface Task {void run() throws Exception;}
  @Override public void onCreate(Bundle b){super.onCreate(b);root=new File(getNoBackupFilesDir(),"device-test");langRoot=new File(root,"ocr");prefs=getSharedPreferences("test-job",MODE_PRIVATE);if(b!=null){pendingImportJd=b.getString("pendingImportJd","");pendingImportAuto=b.getBoolean("pendingImportAuto",true);}
@@ -86,18 +86,21 @@ public final class MainActivity extends Activity {
   button(backup,"ตรวจไฟล์สำรอง",()->pickLibraryArchive(false));
   button(backup,"กู้คืนคลังจาก ZIP",()->new android.app.AlertDialog.Builder(this).setTitle("กู้คืนคลังเอกสาร?").setMessage("รองรับเฉพาะคลังที่ยังว่าง ไม่เขียนทับข้อมูลเดิม ใช้ไฟล์สำรองของตนเองเท่านั้น ต้องมีพื้นที่ว่างเพียงพอ โมเดล AI และบัญชี Google ไม่ได้รวมอยู่ใน ZIP").setNegativeButton("ยกเลิก",null).setPositiveButton("เลือกไฟล์",(d,w)->pickRestoreArchive()).show());
 
-  LinearLayout about=section(setup,"เกี่ยวกับแอป");label(about,"SBR Recruit Lens V2.4 Lab",15,INK);label(about,"รุ่นทดสอบ",13,MUTED);
+  LinearLayout about=section(setup,"เกี่ยวกับแอป");label(about,"SBR Recruit Lens V2.5 Lab",15,INK);label(about,"รุ่นทดสอบ",13,MUTED);
   pageHeader(models,"โมเดล AI",true);addModelChoices(models);if(NativeMnn.available())addPlayground(models);else label(models,"รุ่นนี้รองรับ OCR พื้นฐาน",13,MUTED);
   adaptWorkspace();openScreen(0);task(()->{installBundledLanguages();LibraryRestore.cleanup(root);migrateWorkspace();GoogleTransferQueue.cleanupInterrupted(root);refresh();resumeInterruptedImport();});
  }
  @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("pendingImportJd",pendingImportJd);b.putBoolean("pendingImportAuto",pendingImportAuto);}
- @Override protected void onResume(){super.onResume();if(googleConnect!=null)googleConnect.resume();}
- @Override protected void onPause(){if(googleConnect!=null)googleConnect.pause();super.onPause();}
+ @Override protected void onResume(){super.onResume();ModelDownloadService.recover(this);ModelDownloadService.observe(downloadListener);renderDownload();if(googleConnect!=null)googleConnect.resume();}
+ @Override protected void onPause(){ModelDownloadService.unobserve(downloadListener);if(googleConnect!=null)googleConnect.pause();super.onPause();}
+ @Override protected void onDestroy(){ModelDownloadService.unobserve(downloadListener);if(googleConnect!=null)googleConnect.close();super.onDestroy();}
  private void brandRow(LinearLayout parent,String asset,String title,String subtitle){
   LinearLayout row=new LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(0,dp(10),0,dp(10));parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
-  ImageView mark=new ImageView(this);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);Bitmap image=null;
-  for(String ext:new String[]{".png",".jpg"}){try(InputStream in=getAssets().open("brands/"+asset+ext)){image=BitmapFactory.decodeStream(in);if(image!=null)break;}catch(IOException ignored){}}
-  if(image!=null){mark.setImageBitmap(image);mark.setContentDescription(title);row.addView(mark,new LinearLayout.LayoutParams(dp(44),dp(44)));}else{TextView monogram=new TextView(this);monogram.setGravity(android.view.Gravity.CENTER);monogram.setTypeface(null,Typeface.BOLD);monogram.setTextSize(16);monogram.setTextColor(PURPLE);monogram.setBackground(shape(0xffeee7fa,12,0));monogram.setText(asset.equals("qwen")?"Q":asset.equals("glm_ocr")?"GLM":asset.equals("gemma")?"Ge":asset.equals("sheets")?"S":asset.equals("connect")?"↔":"AI");row.addView(monogram,new LinearLayout.LayoutParams(dp(44),dp(44)));}
+  ImageView mark=new ImageView(this);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setContentDescription(title);
+  try(InputStream in=getAssets().open("brands/"+asset+".svg")){
+   com.caverock.androidsvg.SVG svg=com.caverock.androidsvg.SVG.getFromInputStream(in);mark.setLayerType(View.LAYER_TYPE_SOFTWARE,null);mark.setImageDrawable(new android.graphics.drawable.PictureDrawable(svg.renderToPicture(dp(40),dp(40))));
+  }catch(Exception e){UiGlyph glyph=new UiGlyph(asset.equals("connect")?1:4,PURPLE);mark.setImageDrawable(glyph);}
+  row.addView(mark,new LinearLayout.LayoutParams(dp(44),dp(44)));
   LinearLayout details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setPadding(dp(12),0,0,0);row.addView(details,new LinearLayout.LayoutParams(0,-2,1));
   TextView name=label(details,title,16,INK);name.setTypeface(null,Typeface.BOLD);name.setPadding(0,0,0,0);TextView caption=label(details,subtitle,12,MUTED);caption.setPadding(0,dp(3),0,0);
  }
@@ -113,8 +116,10 @@ public final class MainActivity extends Activity {
  private LinearLayout card(LinearLayout parent){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setBackground(shape(WorkspaceUi.SURFACE,16,WorkspaceUi.BORDER));c.setPadding(dp(16),dp(12),dp(16),dp(12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);parent.addView(c,lp);return c;}
  private void styleButton(Button b,boolean main){WorkspaceUi.button(b,main);}
  private void pageHeader(LinearLayout page,String title,boolean back){
-  label(page,title,26,INK);
-  if(back)button(page,"‹ กลับไปตั้งค่า",()->openScreen(5));
+  if(!back){label(page,title,26,INK);return;}
+  LinearLayout row=new LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);page.addView(row);
+  Button b=new Button(this);styleButton(b,false);b.setText("‹");b.setContentDescription("กลับไปตั้งค่า");b.setOnClickListener(v->openScreen(5));row.addView(b,new LinearLayout.LayoutParams(dp(48),dp(48)));
+  LinearLayout titleBox=new LinearLayout(this);titleBox.setOrientation(LinearLayout.VERTICAL);titleBox.setPadding(dp(12),0,0,0);row.addView(titleBox,new LinearLayout.LayoutParams(0,-2,1));label(titleBox,title,26,INK);
  }
  private void primary(LinearLayout p,String s,Runnable r){button(p,s,r);styleButton((Button)p.getChildAt(p.getChildCount()-1),true);}
  private LinearLayout column(LinearLayout parent){LinearLayout child=new LinearLayout(this);child.setOrientation(LinearLayout.VERTICAL);parent.addView(child,new LinearLayout.LayoutParams(-1,-2));return child;}
@@ -456,22 +461,43 @@ public final class MainActivity extends Activity {
  }
  private void modelCard(LinearLayout parent,File dir,String logo,String name,String description,boolean visual,Task install){
   LinearLayout tile=card(parent);brandRow(tile,logo,name,description);TextView state=label(tile,modelReadiness(dir,visual),13,MUTED);modelLabels.put(dir.getName(),state);
-  primary(tile,"ดาวน์โหลด",()->{Runnable run=()->task(()->{try{if(!dir.isDirectory()){NativeMnn.unload();install.run();}else{clearModelReadiness(dir);}if(!stop.get()){if(visual)readyVision(dir,name.equals("GLM-OCR"),stop::get);else readyText(dir,stop::get);if(dir.equals(qwen4b()))readyText(dir,stop::get);}}finally{refreshModels();}});if(dir.isDirectory())run.run();else new android.app.AlertDialog.Builder(this).setTitle(name).setMessage("ดาวน์โหลดจาก Hugging Face · "+description).setNegativeButton("ยกเลิก",null).setPositiveButton("ดาวน์โหลด / ทำต่อ",(dialog,w)->run.run()).show();});Button installButton=(Button)tile.getChildAt(tile.getChildCount()-1);modelInstallButtons.put(dir.getName(),installButton);installButton.setText(dir.isDirectory()?"ทดสอบ":"ดาวน์โหลด");installButton.setVisibility(dir.isDirectory()&&modelReadiness(dir,visual).equals("พร้อมใช้งาน")&&(!dir.equals(qwen4b())||textVerified(dir))?View.GONE:View.VISIBLE);
+  primary(tile,"ดาวน์โหลด",()->{if(busy)return;if(!dir.isDirectory()){confirmDownload(dir.getName(),description);return;}task(()->{try{clearModelReadiness(dir);if(visual)readyVision(dir,name.equals("GLM-OCR"),stop::get);else readyText(dir,stop::get);if(dir.equals(qwen4b()))readyText(dir,stop::get);}finally{refreshModels();}});});Button installButton=(Button)tile.getChildAt(tile.getChildCount()-1);modelInstallButtons.put(dir.getName(),installButton);installButton.setText(dir.isDirectory()?"ทดสอบ":"ดาวน์โหลด");installButton.setVisibility(dir.isDirectory()&&modelReadiness(dir,visual).equals("พร้อมใช้งาน")&&(!dir.equals(qwen4b())||textVerified(dir))?View.GONE:View.VISIBLE);
   button(tile,"จัดการ",()->manageModel(dir,name));Button manage=(Button)tile.getChildAt(tile.getChildCount()-1);modelManageButtons.put(dir.getName(),manage);manage.setVisibility(dir.isDirectory()||modelStage(dir).isDirectory()?View.VISIBLE:View.GONE);
  }
  private File modelStage(File dir){if(dir.equals(model()))return OfficialModelDownload.staging(dir);if(dir.equals(visionModel()))return OfficialModelDownload.staging(dir,true);return OfficialModelDownload.trialStage(dir);}
  private void clearModelReadiness(File dir){String name=dir.getName();readinessAttempts.remove("autoVision-"+name);readinessAttempts.remove("textVerified-"+name);SharedPreferences.Editor edit=prefs.edit().remove("autoVision-"+name).remove("textVerified-"+name);if(name.equals("trial-glm"))edit.remove("glmVerified");edit.apply();}
  private void manageModel(File dir,String name){
-  if(busy)return;
+  if(busy||downloadLocked())return;
   if(!dir.equals(model())&&!dir.equals(analysisModel())&&!dir.equals(visionModel())&&!dir.equals(qwen4b())&&!dir.equals(OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM))&&!dir.equals(OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35)))return;
   new android.app.AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"ตรวจพื้นที่","ลบโมเดล / ไฟล์ค้าง"},(dialog,which)->{
    if(which==0)task(()->{String info=String.format(Locale.ROOT,"ติดตั้ง %.2f GB\nดาวน์โหลดค้าง %.2f GB\nพื้นที่ว่าง %.2f GB",ModelFiles.bytes(dir)/1e9,ModelFiles.bytes(modelStage(dir))/1e9,root.getUsableSpace()/1e9);post(()->showTextDialog(name,info));});
    else new android.app.AlertDialog.Builder(this).setTitle("ลบ "+name+"?").setMessage("ไม่ลบเอกสารหรือโมเดลอื่น").setNegativeButton("ยกเลิก",null).setPositiveButton("ลบ",(d,w)->task(()->{NativeMnn.unload();try{clearModelReadiness(dir);delete(dir);delete(modelStage(dir));}finally{refreshModels();}})).show();
   }).setNegativeButton("ปิด",null).show();
  }
+ private boolean downloadLocked(){if(!ModelDownloadService.active())return false;status.setText("พักดาวน์โหลดก่อนจัดการไฟล์โมเดล");return true;}
+ private void confirmDownload(String id,String description){
+  if(busy||downloadLocked())return;
+  android.app.AlertDialog d=new android.app.AlertDialog.Builder(this).setTitle(ModelDownloadService.title(id)).setMessage(description+"\nดาวน์โหลดต่อได้เมื่อสลับแอป").setNegativeButton("ยกเลิก",null).setPositiveButton("ดาวน์โหลด",(x,y)->startDownload(id)).create();
+  d.show();d.getButton(-1).setTextColor(PURPLE);d.getButton(-2).setTextColor(MUTED);
+ }
+ private void startDownload(String id){if(busy||downloadLocked())return;if(ModelDownloadService.start(this,id)&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},92);renderDownload();}
+ private void addDownloadPanel(LinearLayout panel){
+  LinearLayout tile=card(panel);label(tile,"ดาวน์โหลด",18,INK);downloadStatus=label(tile,"ไม่มีงานดาวน์โหลด",14,MUTED);
+  downloadProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);downloadProgress.setMax(100);downloadProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(PURPLE));tile.addView(downloadProgress,new LinearLayout.LayoutParams(-1,dp(6)));
+  LinearLayout controls=new LinearLayout(this);tile.addView(controls);downloadPause=new Button(this);styleButton(downloadPause,false);downloadPause.setText("พัก");controls.addView(downloadPause,new LinearLayout.LayoutParams(-2,-2));downloadPause.setOnClickListener(v->ModelDownloadService.pause(this));
+  downloadResume=new Button(this);styleButton(downloadResume,true);downloadResume.setText("ดาวน์โหลดต่อ");controls.addView(downloadResume,new LinearLayout.LayoutParams(-2,-2));downloadResume.setOnClickListener(v->startDownload(ModelDownloadService.snapshot().id));renderDownload();
+ }
+ private boolean downloadWasActive;
+ private void renderDownload(){
+  if(downloadStatus==null)return;ModelDownloadService.Snapshot s=ModelDownloadService.snapshot();boolean active=s.active;
+  setChanged(downloadStatus,s.id.isEmpty()?"ไม่มีงานดาวน์โหลด":ModelDownloadService.title(s.id)+" · "+s.display());
+  downloadProgress.setVisibility(s.total>0||active?View.VISIBLE:View.GONE);downloadProgress.setIndeterminate(active&&s.total<=0);downloadProgress.setProgress(s.percent());
+  downloadPause.setVisibility(active?View.VISIBLE:View.GONE);downloadResume.setVisibility(!active&&!s.id.isEmpty()&&!s.message.startsWith("ดาวน์โหลดเสร็จ")?View.VISIBLE:View.GONE);
+  if(downloadWasActive&&!active&&!busy)WORKER.execute(this::refreshModels);downloadWasActive=active;
+ }
  private void statusUpdate(String message){post(()->status.setText(message));}
  private void addPlayground(LinearLayout panel){
-  modelCenterStatus=label(panel,"กำลังตรวจสถานะ",13,MUTED);label(panel,"แนะนำ",18,INK);LinearLayout featured=adaptiveRow(panel);
+  modelCenterStatus=label(panel,"กำลังตรวจสถานะ",13,MUTED);addDownloadPanel(panel);label(panel,"คลังโมเดล",18,INK);LinearLayout featured=adaptiveRow(panel);
   modelCard(featured,qwen4b(),"qwen","Qwen3.5 4B","วิเคราะห์เชิงลึก · 2.85 GB · MNN",true,()->OfficialModelDownload.installTrial(qwen4b(),OfficialModelDownload.Trial.QWEN35_4B,stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3.5 4B",t>0?(int)(100*d/t):0)));
   LinearLayout basics=section(panel,"โมเดลเพิ่มเติม");LinearLayout basicRow=adaptiveRow(basics);
   modelCard(basicRow,model(),"qwen","Qwen3 1.7B","ข้อความ · 1.13 GB · MNN",false,()->OfficialModelDownload.install(model(),stop,(n,d,t)->reportProgress("ดาวน์โหลด Qwen3",t>0?(int)(100*d/t):0)));
@@ -482,7 +508,7 @@ public final class MainActivity extends Activity {
   LinearLayout lab=section(panel,"โมเดลทดลอง");addGemmaCard(lab);if(TyphoonLocal.available())addTyphoonLab(lab);
   button(panel,"นำเข้าโมเดลจากโฟลเดอร์",this::chooseLocalModel);LinearLayout backup=section(panel,"สำรองและกู้คืนโมเดล");label(backup,"ZIP · ไม่รวม Gemma / Typhoon ทดลอง",13,MUTED);primary(backup,"สำรองโมเดลทั้งหมด",()->pickModelArchive(MODEL_ARCHIVE_EXPORT));button(backup,"ตรวจไฟล์สำรอง",()->pickModelArchive(MODEL_ARCHIVE_VERIFY));button(backup,"กู้คืนโมเดล",()->pickModelArchive(MODEL_ARCHIVE_RESTORE));
  }
- private void chooseLocalModel(){if(busy)return;String[] names={"Qwen3 1.7B","โมเดลข้อความเสริม","Qwen3-VL 2B","GLM-OCR","Qwen3.5 2B"};int[] requests={MODEL,ANALYSIS_MODEL,VISION_MODEL,GLM_IMPORT,QWEN35_IMPORT};new android.app.AlertDialog.Builder(this).setTitle("นำเข้าโมเดล").setItems(names,(d,i)->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),requests[i])).setNegativeButton("ยกเลิก",null).show();}
+ private void chooseLocalModel(){if(busy||downloadLocked())return;String[] names={"Qwen3 1.7B","โมเดลข้อความเสริม","Qwen3-VL 2B","GLM-OCR","Qwen3.5 2B"};int[] requests={MODEL,ANALYSIS_MODEL,VISION_MODEL,GLM_IMPORT,QWEN35_IMPORT};new android.app.AlertDialog.Builder(this).setTitle("นำเข้าโมเดล").setItems(names,(d,i)->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),requests[i])).setNegativeButton("ยกเลิก",null).show();}
  private String choice(boolean visual){String value=prefs.getString(visual?"selectedVision":"selectedText",ModelChoice.AUTO);return visual?ModelChoice.migrateVision(value):ModelChoice.valid(value,false);}
  private String ocrSelection(){return ModelChoice.validOcr(prefs.getString("selectedOcr",ModelChoice.migrateOcr(prefs.getString("selectedVision",ModelChoice.AUTO))));}
  private boolean allows(File file,boolean visual){return ModelChoice.allows(choice(visual),file.equals(GemmaModel.file(root))?ModelChoice.GEMMA:file.getName(),visual);}
@@ -507,26 +533,25 @@ public final class MainActivity extends Activity {
  private void addTyphoonLab(LinearLayout parent){
   LinearLayout tile=card(parent);brandRow(tile,"typhoon","Typhoon OCR V2 0.8B","OCR · Q8_0 · 1.02 GB · llama.cpp");
   TextView state=label(tile,TyphoonLocal.installed(root)?"ติดตั้งแล้ว · ทดลอง":"ยังไม่ติดตั้ง",13,MUTED);
-  primary(tile,"ติดตั้ง / ทดสอบ",()->new android.app.AlertDialog.Builder(this).setTitle("Typhoon OCR V2").setMessage("ดาวน์โหลดจาก Hugging Face และทดสอบเอกสารจำลองเท่านั้น").setNegativeButton("ยกเลิก",null).setPositiveButton("เริ่ม",(d,w)->task(()->{
-   try{unloadModels();TyphoonLocal.install(root,stop,(n,done,total)->reportProgress("ดาวน์โหลด Typhoon",total>0?(int)(100*done/total):0));statusUpdate("ทดสอบ Typhoon");String result=TyphoonLocal.probe(root,getCacheDir(),stop);post(()->{state.setText(result.startsWith("PASS")?"ผ่านตัวอย่างจำลอง":"ตรวจผลทดสอบ");showTextDialog("Typhoon OCR V2",result);});}finally{if(stop.get())post(()->state.setText("หยุดแล้ว · ทำต่อได้"));}
-  })).show());
-  button(tile,"ลบโมเดล / ไฟล์ค้าง",()->new android.app.AlertDialog.Builder(this).setTitle("ลบ Typhoon?").setNegativeButton("ยกเลิก",null).setPositiveButton("ลบ",(d,w)->task(()->{delete(TyphoonLocal.folder(root));delete(TyphoonLocal.stage(root));post(()->state.setText("ยังไม่ติดตั้ง"));})).show());
+  primary(tile,"ติดตั้ง / ทดสอบ",()->{if(busy)return;if(!TyphoonLocal.installed(root)){confirmDownload("typhoon","1.02 GB");return;}task(()->{unloadModels();String report=TyphoonLocal.probe(root,getCacheDir(),stop);post(()->{state.setText(report.startsWith("PASS")?"ผ่านตัวอย่างจำลอง":"ตรวจผลทดสอบ");showTextDialog("Typhoon OCR V2",report);});});});
+  button(tile,"จัดการ",()->{if(busy||downloadLocked())return;new android.app.AlertDialog.Builder(this).setTitle("ลบ Typhoon?").setNegativeButton("ยกเลิก",null).setPositiveButton("ลบ",(d,w)->task(()->{delete(TyphoonLocal.folder(root));delete(TyphoonLocal.stage(root));post(()->state.setText("ยังไม่ติดตั้ง"));})).show();});
  }
+
  private void addGemmaCard(LinearLayout parent){
   LinearLayout tile=card(parent);brandRow(tile,"gemma","Gemma 4 E4B","ข้อความ · 3.66 GB · LiteRT-LM");
   gemmaState=label(tile,"ทดลอง",13,MUTED);
   primary(tile,"ดาวน์โหลด",()->{
    Runnable run=()->task(()->{try{
     NativeMnn.unload();prefs.edit().remove("gemmaProbe").remove("gemmaProbeFile").apply();
-    GemmaModel.install(root,stop,(n,d,t)->reportProgress(n.equals("verify")?"ตรวจไฟล์ Gemma":"ดาวน์โหลด Gemma",t>0?(int)(100*d/t):0));
+    if(!GemmaModel.file(root).isFile())throw new IOException("ดาวน์โหลดโมเดลก่อนทดสอบ");
     if(stop.get())return;statusUpdate("ทดสอบ Gemma");File cache=new File(root,"gemma-cache");if(!cache.isDirectory()&&!cache.mkdirs())throw new IOException("สร้าง cache ไม่สำเร็จ");
     String report=GemmaLocal.probe(GemmaModel.file(root),cache,stop);if(stop.get())return;
     prefs.edit().putString("gemmaProbe",report).putString("gemmaProbeFile",gemmaStamp()).apply();
     statusUpdate("ทดสอบ Gemma เสร็จ");post(()->showTextDialog("Gemma 4 E4B",report));
    }finally{refreshModels();}});
-   if(GemmaModel.file(root).isFile())run.run();else new android.app.AlertDialog.Builder(this).setTitle("Gemma 4 E4B").setMessage("ดาวน์โหลดประมาณ 3.66 GB และทดสอบข้อความจำลอง").setNegativeButton("ยกเลิก",null).setPositiveButton("ดาวน์โหลด / ทำต่อ",(d,w)->run.run()).show();
+   if(GemmaModel.file(root).isFile())run.run();else confirmDownload("gemma","3.66 GB");
   });gemmaAction=(Button)tile.getChildAt(tile.getChildCount()-1);
-  button(tile,"จัดการ",()->{if(busy)return;new android.app.AlertDialog.Builder(this).setTitle("Gemma 4 E4B").setItems(new String[]{"ผลทดสอบล่าสุด","พื้นที่จัดเก็บ","ลบโมเดล / ไฟล์ค้าง"},(d,w)->{
+  button(tile,"จัดการ",()->{if(busy||downloadLocked())return;new android.app.AlertDialog.Builder(this).setTitle("Gemma 4 E4B").setItems(new String[]{"ผลทดสอบล่าสุด","พื้นที่จัดเก็บ","ลบโมเดล / ไฟล์ค้าง"},(d,w)->{
    if(w==0){String report=gemmaStamp().equals(prefs.getString("gemmaProbeFile",""))?prefs.getString("gemmaProbe","ยังไม่มีผลทดสอบ"):"ยังไม่มีผลทดสอบ";showTextDialog("Gemma 4 E4B",report);}
    else if(w==1)task(()->{String info=String.format(Locale.ROOT,"โมเดล %.2f GB\nค้าง %.2f GB\nแคช %.2f GB",ModelFiles.bytes(GemmaModel.file(root))/1e9,ModelFiles.bytes(GemmaModel.partial(root))/1e9,ModelFiles.bytes(new File(root,"gemma-cache"))/1e9);post(()->showTextDialog("Gemma 4 E4B",info));});
    else new android.app.AlertDialog.Builder(this).setTitle("ลบ Gemma 4 E4B?").setMessage("ไม่ลบโมเดลอื่นหรือเอกสาร").setNegativeButton("ยกเลิก",null).setPositiveButton("ลบ",(x,y)->task(()->{try{prefs.edit().remove("gemmaProbe").remove("gemmaProbeFile").apply();GemmaModel.remove(root);delete(new File(root,"gemma-cache"));}finally{refreshModels();}})).show();
@@ -582,10 +607,10 @@ public final class MainActivity extends Activity {
    });
   });
  }
- private void pickModelArchive(int request){
+ private void pickModelArchive(int request){if(downloadLocked())return;
   Intent i=new Intent(request==MODEL_ARCHIVE_EXPORT?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");if(request==MODEL_ARCHIVE_EXPORT)i.putExtra(Intent.EXTRA_TITLE,"SBR-Models-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".zip");try{startActivityForResult(i,request);}catch(android.content.ActivityNotFoundException e){status.setText("ไม่พบตัวเลือกไฟล์");}
  }
- private void handleModelArchive(Uri uri,int request)throws Exception{
+ private void handleModelArchive(Uri uri,int request)throws Exception{if(ModelDownloadService.active())throw new IOException("พักดาวน์โหลดก่อนจัดการคลังโมเดล");
   NativeMnn.unload();reportProgress(request==MODEL_ARCHIVE_EXPORT?"กำลังสำรองโมเดล":request==MODEL_ARCHIVE_RESTORE?"กำลังกู้คืนโมเดล":"กำลังตรวจไฟล์สำรอง",-1);
   if(request==MODEL_ARCHIVE_EXPORT){try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("เปิดไฟล์ปลายทางไม่ได้");ModelArchive.write(root,out,stop::get);}}
   try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("เปิดไฟล์สำรองไม่ได้");if(request==MODEL_ARCHIVE_RESTORE){int n=ModelArchive.restore(root,in,stop::get);readinessAttempts.clear();refresh();statusUpdate("กู้คืน "+n+" โมเดล · ตรวจความพร้อมเมื่อเริ่มงาน");}else{Set<String> slots=ModelArchive.verify(in,null,stop::get);statusUpdate("ตรวจ SHA-256 ผ่าน · "+slots.size()+" โมเดล");}}
@@ -817,6 +842,7 @@ public final class MainActivity extends Activity {
  @Override protected void onActivityResult(int req,int code,Intent data){
   super.onActivityResult(req,code,data);if(req==GoogleConnectPanel.REQUEST){if(googleConnect!=null)googleConnect.onActivityResult(code,data);return;}if(req==EXPORT){String payload=pendingExport;pendingExport="";if(code==RESULT_OK&&data!=null&&data.getData()!=null&&!payload.isEmpty()){Uri dest=data.getData();task(()->{try(OutputStream out=getContentResolver().openOutputStream(dest,"wt")){if(out==null)throw new IOException("Cannot create report");out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));}post(()->status.setText("บันทึกรายงานแล้ว"));});}return;}
   if(code!=RESULT_OK||data==null)return;
+  if((req==MODEL||req==ANALYSIS_MODEL||req==VISION_MODEL||req==GLM_IMPORT||req==QWEN35_IMPORT)&&downloadLocked())return;
   if(req==MODEL_ARCHIVE_EXPORT||req==MODEL_ARCHIVE_VERIFY||req==MODEL_ARCHIVE_RESTORE){Uri archive=data.getData();if(archive!=null)task(()->handleModelArchive(archive,req));return;}
   if(req==LIBRARY_EXPORT||req==LIBRARY_VERIFY||req==LIBRARY_RESTORE){Uri archive=data.getData();if(archive!=null)task(()->{if(req==LIBRARY_EXPORT)exportLibrary(archive);else if(req==LIBRARY_RESTORE)restoreLibrary(archive);else verifyLibrary(archive);});return;}
   if(req==PDF){
