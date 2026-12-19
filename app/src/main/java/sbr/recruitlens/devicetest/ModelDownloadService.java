@@ -18,7 +18,7 @@ public final class ModelDownloadService extends Service {
  private static volatile Runnable listener;
  private static volatile Snapshot state=new Snapshot("","",0,0,0,false);
  private final AtomicBoolean stop=new AtomicBoolean();
- private volatile boolean timedOut;
+ private volatile boolean timedOut;private boolean started;
  private PowerManager.WakeLock lock;
  private long lastUpdate,lastBytes,lastSpeedTime,rate;
  static final class Snapshot {
@@ -43,7 +43,7 @@ public final class ModelDownloadService extends Service {
  static void pause(Context c){if(active())try{c.startService(new Intent(c,ModelDownloadService.class).setAction(PAUSE));}catch(RuntimeException ignored){}}
  @Override public IBinder onBind(Intent i){return null;}
  @Override public int onStartCommand(Intent i,int flags,int startId){
-  if(i!=null&&PAUSE.equals(i.getAction())){stop.set(true);return START_NOT_STICKY;}
+  if(i!=null&&PAUSE.equals(i.getAction())){if(!started&&!active())stopSelf();else stop.set(true);return START_NOT_STICKY;}if(started)return START_NOT_STICKY;started=true;
   String id=i==null?"":i.getStringExtra("id");if(id==null||title(id).isEmpty()){ACTIVE.set(false);stopSelf();return START_NOT_STICKY;}
   NotificationManager nm=getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel(CHANNEL,"ดาวน์โหลดโมเดล",NotificationManager.IMPORTANCE_LOW));
@@ -65,7 +65,7 @@ public final class ModelDownloadService extends Service {
   if(lastSpeedTime!=0&&now>lastSpeedTime&&done>=lastBytes&&!"verify".equals(phase))rate=(done-lastBytes)*1000/Math.max(1,now-lastSpeedTime);else rate=0;
   lastBytes=done;lastSpeedTime=now;lastUpdate=now;
   Snapshot s=new Snapshot(id,"verify".equals(phase)?"ตรวจความถูกต้อง":"กำลังดาวน์โหลด",done,total,rate,true);publish(s);
-  MAIN.post(()->{if(active()&&!timedOut)getSystemService(NotificationManager.class).notify(NOTICE,notification(s));});
+  MAIN.post(()->{if(active()&&!timedOut)try{getSystemService(NotificationManager.class).notify(NOTICE,notification(s));}catch(SecurityException ignored){}});
  }
  private void transfer(String id,File root)throws Exception{
   OfficialModelDownload.Progress progress=(n,d,t)->update(id,n,d,t);
@@ -93,7 +93,7 @@ public final class ModelDownloadService extends Service {
   finally{
    if(complete)getSharedPreferences("model-download",0).edit().remove("pending").commit();
    final boolean finished=complete;final String text=message;Snapshot old=state;
-   MAIN.post(()->{if(lock!=null&&lock.isHeld())lock.release();ACTIVE.set(false);publish(new Snapshot(id,text,finished?old.total:old.done,old.total,0,false));if(!timedOut){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}});
+   MAIN.post(()->{if(lock!=null&&lock.isHeld())lock.release();if(!timedOut){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}ACTIVE.set(false);publish(new Snapshot(id,text,finished?old.total:old.done,old.total,0,false));});
   }
  }
  @Override public void onTimeout(int startId,int fgsType){timedOut=true;stop.set(true);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}

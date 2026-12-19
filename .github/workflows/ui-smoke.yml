@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'feature/typhoon-ocr-lab']
     paths: ['app/**', 'scripts/ui-smoke.py', 'integration/**', '.github/workflows/ui-smoke.yml']
 permissions:
   contents: read

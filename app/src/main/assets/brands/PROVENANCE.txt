@@ -1,0 +1,7 @@
+Lobe Icons: pinned upstream revision c71762f85b4eb965f369de91a1063cd5cebbd623
+qwen — https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/qwen-color.svg
+glm_ocr — https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/zhipu-color.svg
+gemma — https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/gemma-color.svg
+sheets — https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/google-color.svg
+huggingface — https://github.com/lobehub/lobe-icons/blob/c71762f85b4eb965f369de91a1063cd5cebbd623/packages/static-svg/icons/huggingface-color.svg
+MIT license applies to the upstream icon collection; brand marks remain their owners' trademarks. GLM uses Zhipu provider mark; Sheets uses Google provider mark, not the product-specific logo. No affiliation implied.
