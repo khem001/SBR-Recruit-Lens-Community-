@@ -700,13 +700,15 @@ public final class MainActivity extends Activity {
   android.widget.EditText field=new android.widget.EditText(this);field.setSingleLine(true);field.setHint("https://...");field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
   new android.app.AlertDialog.Builder(this).setTitle("นำเข้าจากลิงก์สาธารณะ").setMessage("ดาวน์โหลดผ่าน HTTPS เท่านั้น ไม่ใช้บัญชี รหัสผ่าน หรือคุกกี้ ไม่ส่งข้อความหรือผล AI ไปเว็บไซต์ สำหรับ Drive ส่วนตัวให้เลือกผ่านตัวเลือกไฟล์ Android").setView(field).setNegativeButton("ยกเลิก",null).setPositiveButton("นำเข้า",(d,w)->{String url=field.getText().toString().trim();String jd=pendingImportJd;boolean auto=pendingImportAuto;pendingImportJd="";task(()->importLink(url,jd,auto));}).show();
  }
- private Properties findApprovedJd(String position)throws Exception{
+ private Map<String,Properties> approvedJdIndex()throws Exception{
   File[] folders=jdRoot().listFiles(f->f.isDirectory()&&f.getName().matches("[a-f0-9]{64}"));
   Map<String,String> titles=new LinkedHashMap<>();Map<String,Properties> records=new HashMap<>();
   if(folders!=null)for(File folder:folders){try{Properties info=loadJdInfo(folder.getName());if(jdUsable(info)){titles.put(folder.getName(),info.getProperty("title",""));records.put(folder.getName(),info);}}catch(IOException ignored){}}
-  String id=sbr.recruitlens.v06.JdTitleMatch.unique(position,titles);
-  if(id==null)return null;Properties info=records.get(id);info.setProperty("source_id",id);return info;
+  for(Map.Entry<String,Properties> entry:records.entrySet())entry.getValue().setProperty("source_id",entry.getKey());return records;
  }
+ private Properties findApprovedJd(String position)throws Exception{return matchApprovedJd(position,approvedJdIndex());}
+ private Properties matchApprovedJd(String position,Map<String,Properties> records){Map<String,String> titles=new LinkedHashMap<>();for(Map.Entry<String,Properties> e:records.entrySet())titles.put(e.getKey(),e.getValue().getProperty("title",""));String id=sbr.recruitlens.v06.JdTitleMatch.unique(position,titles);return id==null?null:records.get(id);}
+
  private String automaticJdEvidence(DocumentBatch batch,int start,int count,String position,Properties jd,java.util.function.BooleanSupplier halted)throws Exception{
   String head="\n\n--- JD ที่ใช้ตรวจหลักฐาน ---\nตำแหน่งจากชีต: "+(position.isEmpty()?"ไม่ได้ระบุ":position)+"\n";
   if(jd==null)return head+"ยังไม่มี JD ที่มีคำค้นตรงกับตำแหน่งเพียงรายการเดียว\n";
@@ -854,6 +856,7 @@ public final class MainActivity extends Activity {
   selectDocument(row.index);refresh();boolean complete=row.saved&&(!mixedJob()||deepComplete(workspaceDir(),documents(),reportStart(row.index)));post(()->continueReading.setVisibility(complete?View.GONE:View.VISIBLE));
   if(row.saved)openSavedReport(row.index);if(report)post(()->openScreen(2));else post(()->{openScreen(1);setDetailMode(row.saved);workspaceScroll.post(()->workspaceScroll.smoothScrollTo(0,readerCard.getTop()));});
  }
+ private String renderedLibraryRows="";
  private void refreshLibraryRows(List<WorkspaceStore.Entry> entries,String active){
   int size=entries.size();libraryOffset=Math.max(0,Math.min(libraryOffset,Math.max(0,(size-1)/20*20)));reportOffset=Math.max(0,Math.min(reportOffset,Math.max(0,(size-1)/10*10)));
   int from=libraryOffset,to=Math.min(size,from+20),rf=reportOffset,rt=Math.min(size,rf+10);
@@ -861,8 +864,8 @@ public final class MainActivity extends Activity {
   for(int i=0;i<Math.min(5,size)&&recent.size()<5;i++){try{for(LibraryRow row:rowsFor(entries.get(i),false)){recent.add(row);if(recent.size()>=5)break;}}catch(Exception ignored){}}
   int matchCount=0;boolean limited=false;int scanLimit=Math.min(size,10000);if(searching){for(int i=0;i<scanLimit;i++){if(stop.get()){limited=true;break;}try{for(LibraryRow row:rowsFor(entries.get(i),false)){if((row.title+" "+row.entry.title).toLowerCase(Locale.ROOT).contains(libraryQuery)){matchCount++;if(files.size()<3000)files.add(row);else limited=true;}}}catch(Exception ex){failed++;}}if(size>scanLimit)limited=true;}else for(WorkspaceStore.Entry e:shown){try{files.addAll(rowsFor(e,false));}catch(Exception ex){failed++;}}
   for(int i=rf;i<rt;i++){try{reports.addAll(rowsFor(entries.get(i),true));}catch(Exception ex){failed++;}}
-  int fileCount=files.size(),reportCount=reports.size();fileOffset=Math.max(0,Math.min(fileOffset,Math.max(0,(fileCount-1)/30*30)));reportFileOffset=Math.max(0,Math.min(reportFileOffset,Math.max(0,(reportCount-1)/30*30)));int ff=fileOffset,ft=Math.min(fileCount,ff+30),pf=reportFileOffset,pt=Math.min(reportCount,pf+30);final int unreadable=failed,matches=matchCount;final boolean capped=limited;post(()->{
-   clearRows(libraryRows);clearRows(fileRows);clearRows(reportRows);clearRows(recentRows);
+  int fileCount=files.size(),reportCount=reports.size();fileOffset=Math.max(0,Math.min(fileOffset,Math.max(0,(fileCount-1)/30*30)));reportFileOffset=Math.max(0,Math.min(reportFileOffset,Math.max(0,(reportCount-1)/30*30)));int ff=fileOffset,ft=Math.min(fileCount,ff+30),pf=reportFileOffset,pt=Math.min(reportCount,pf+30);final int unreadable=failed,matches=matchCount;final boolean capped=limited;StringBuilder sig=new StringBuilder().append(size).append(":").append(from).append(":").append(to).append(":").append(rf).append(":").append(rt).append(":").append(ff).append(":").append(ft).append(":").append(pf).append(":").append(pt).append(":").append(fileCount).append(":").append(reportCount).append(":").append(matches).append(":").append(capped).append(":").append(unreadable).append(":").append(searching);for(List<LibraryRow> group:Arrays.asList(recent,files.subList(ff,ft),reports.subList(pf,pt))){sig.append("\nGROUP\n");for(LibraryRow row:group)sig.append(row.entry.id).append(":").append(row.index).append(":").append(row.display()).append("\n");}String signature=ReviewRubric.hash(sig.toString());post(()->{
+   if(signature.equals(renderedLibraryRows))return;renderedLibraryRows=signature;clearRows(libraryRows);clearRows(fileRows);clearRows(reportRows);clearRows(recentRows);
    if(recent.isEmpty())label(recentRows,"ยังไม่มีเอกสาร",13,MUTED);for(LibraryRow row:recent)rowAction(recentRows,row.display()+"  ›",()->task(()->openLibraryRow(row,false)));
    if(searching)label(libraryRows,"ผลค้นหา "+matches+" รายการ"+(capped?" · แสดงได้ไม่ครบ":"")+(matches==0?" · ลองค้นคำอื่น":""),13,MUTED);
    if(size==0)label(libraryRows,"ยังไม่มีเอกสาร · กดนำเข้า",13,MUTED);
@@ -878,11 +881,12 @@ public final class MainActivity extends Activity {
    if(unreadable>0)label(libraryRows,"บางชุดเปิดรายการไม่ได้ · ตรวจสอบผ่านคิวงาน",13,MUTED);
   });
  }
+ private String renderedJdRows="";
  private void refreshJdRows(){
   File[] folders=jdRoot().listFiles(f->f.isDirectory()&&f.getName().matches("[a-f0-9]{64}"));if(folders==null)folders=new File[0];
   Arrays.sort(folders,Comparator.comparingLong(File::lastModified).reversed());int size=folders.length;jdOffset=Math.max(0,Math.min(jdOffset,Math.max(0,(size-1)/20*20)));int from=jdOffset,to=Math.min(size,from+20);
   List<String> ids=new ArrayList<>(),titles=new ArrayList<>();for(int i=from;i<to;i++)try{String id=folders[i].getName();Properties info=loadJdInfo(id);ids.add(id);titles.add(info.getProperty("title","JD")+("true".equals(info.getProperty("approved"))?" · ยืนยันแล้ว":" · รอตรวจสอบ"));}catch(Exception ignored){}
-  post(()->{clearRows(jdRows);if(ids.isEmpty())label(jdRows,"ยังไม่มี JD ในช่วงนี้",13,MUTED);
+  String signature=ReviewRubric.hash(from+":"+to+":"+size+":"+ids.toString()+":"+titles.toString());post(()->{if(signature.equals(renderedJdRows))return;renderedJdRows=signature;clearRows(jdRows);if(ids.isEmpty())label(jdRows,"ยังไม่มี JD ในช่วงนี้",13,MUTED);
    for(int i=0;i<ids.size();i++){String id=ids.get(i);rowAction(jdRows,titles.get(i)+"  ›",()->task(()->openJd(id)));}
    if(from>0)rowAction(jdRows,"‹ ก่อนหน้า",()->{jdOffset-=20;task(this::refresh);});
    if(to<size)rowAction(jdRows,"ถัดไป ›",()->{jdOffset+=20;task(this::refresh);});
@@ -981,7 +985,7 @@ public final class MainActivity extends Activity {
  private void refreshRecruitment()throws Exception{
   List<RecruitmentStore.Entry> rows;try(RecruitmentStore db=new RecruitmentStore(root)){rows=db.rows();}
   // Require portfolio only for confirmed JD rubric; do not treat an optional file as mandatory.
-  Map<String,ReviewRubric> rules=new HashMap<>();ArrayList<RecruitmentStore.Entry> checked=new ArrayList<>();for(RecruitmentStore.Entry e:rows){if(!rules.containsKey(e.position)){Properties jd=findApprovedJd(e.position);rules.put(e.position,jd==null?null:ReviewRubric.read(jd.getProperty("source_id",""),jd));}ReviewRubric r=rules.get(e.position);int state=r==null||r.policy==1&&!e.portfolio?3:e.state==1&&e.versions.contains(r.version)?0:e.state;checked.add(new RecruitmentStore.Entry(e.source,e.key,e.number,e.name,e.position,e.resume,e.portfolio,state,e.revision,e.versions));}
+  Map<String,Properties> jdIndex=approvedJdIndex();Map<String,ReviewRubric> rules=new HashMap<>();ArrayList<RecruitmentStore.Entry> checked=new ArrayList<>();for(RecruitmentStore.Entry e:rows){if(!rules.containsKey(e.position)){Properties jd=matchApprovedJd(e.position,jdIndex);rules.put(e.position,jd==null?null:ReviewRubric.read(jd.getProperty("source_id",""),jd));}ReviewRubric r=rules.get(e.position);int state=r==null||r.policy==1&&!e.portfolio?3:e.state==1&&e.versions.contains(r.version)?0:e.state;checked.add(new RecruitmentStore.Entry(e.source,e.key,e.number,e.name,e.position,e.resume,e.portfolio,state,e.revision,e.versions));}
   post(()->{applications=checked;int[] counts=new int[4];Map<String,Integer> positions=new TreeMap<>();StringBuilder signature=new StringBuilder();for(RecruitmentStore.Entry e:checked){counts[e.state]++;positions.merge(e.position,1,Integer::sum);signature.append(e.source).append(e.key).append(e.number).append(e.state).append(e.position).append(e.name);}
    setChanged(appTotal,Integer.toString(checked.size()));setChanged(appDone,Integer.toString(counts[0]));setChanged(appWaiting,Integer.toString(counts[1]+counts[2]));setChanged(appReview,Integer.toString(counts[3]));recruitChart.setValues(counts);setChanged(appLegend,"ม่วง · วิเคราะห์แล้ว "+counts[0]+"\nเขียว · อ่านครบ "+counts[1]+"\nเทา · รออ่าน "+counts[2]+"\nส้ม · ต้องตรวจสอบ "+counts[3]);recruitChart.setContentDescription("วิเคราะห์แล้ว "+counts[0]+" อ่านครบ "+counts[1]+" รออ่าน "+counts[2]+" ตรวจสอบ "+counts[3]);
    String next=ReviewRubric.hash(signature.toString());if(!next.equals(renderedApps)){renderedApps=next;clearRows(positionRows);ArrayList<Map.Entry<String,Integer>> sorted=new ArrayList<>(positions.entrySet());sorted.sort((a,b)->Integer.compare(b.getValue(),a.getValue()));if(sorted.isEmpty())label(positionRows,"ยังไม่มีข้อมูล",13,MUTED);int max=sorted.isEmpty()?1:sorted.get(0).getValue();for(Map.Entry<String,Integer> e:sorted.subList(0,Math.min(8,sorted.size()))){String name=e.getKey();rowAction(positionRows,(name.isEmpty()?"ไม่ระบุตำแหน่ง":name)+" · "+e.getValue(),()->filterApplications(-1,name));ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(max);bar.setProgress(e.getValue());bar.setProgressTintList(android.content.res.ColorStateList.valueOf(PURPLE));positionRows.addView(bar,new LinearLayout.LayoutParams(-1,dp(8)));}if(sorted.size()>8)label(positionRows,"แสดง 8 ตำแหน่งแรก · ดูทั้งหมดในผู้สมัคร",12,MUTED);renderApplications();}
