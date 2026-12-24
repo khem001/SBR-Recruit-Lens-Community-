@@ -125,14 +125,25 @@ def run_case(key, size, font):
     shell("wm","size",size)
     shell("wm","density","160")
     shell("settings","put","system","font_scale",font)
-    shell("input","keyevent","82")
+    shell("input","keyevent","KEYCODE_WAKEUP")
     shell("wm","dismiss-keyguard")
+    shell("cmd","statusbar","collapse")
     time.sleep(3)
     started=shell("am","start","-W","-n",PKG+"/.MainActivity").decode(errors="replace")
     print(key,started,flush=True)
     if "Error:" in started or "Exception" in started:
         raise AssertionError(started)
     time.sleep(4)
+    # Startup only: dismiss keyguard and relaunch if a system window intercepted launch.
+    for attempt in range(3):
+        focused=shell("dumpsys","activity","activities").decode(errors="replace")
+        if any(PKG in line for line in focused.splitlines() if "mResumedActivity" in line or "topResumedActivity" in line):
+            break
+        shell("input","keyevent","KEYCODE_WAKEUP")
+        shell("wm","dismiss-keyguard")
+        shell("cmd","statusbar","collapse")
+        shell("am","start","-W","-n",PKG+"/.MainActivity")
+        time.sleep(4)
     wait_for("ภาพรวม","android.widget.TextView")
     for idx,name in enumerate(NAV):
         root=navigate(name)
