@@ -1,0 +1,2 @@
+# Multi-tab sync
+Existing Google connection accepts one tab name per line (maximum 10 distinct tabs) within the same spreadsheet and authorized account. Complete each sheet sweep before rotating to the next tab, preserving existing source-specific mapping, snapshot and attachment queue. Existing single-tab configuration remains compatible. Mapping confirmation and authorization errors retain existing behavior; retry/view answers apply to last processed source. Different spreadsheet IDs and independent source error isolation remain pending. Physical OAuth testing pending.

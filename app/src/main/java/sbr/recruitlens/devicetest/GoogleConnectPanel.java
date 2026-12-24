@@ -15,7 +15,7 @@ import java.util.function.BooleanSupplier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Single authorized source, explicit foreground-only sync, no persisted access token. */
+/** Authorized tabs, sequential full sweeps, foreground-only sync, no persisted access token. */
 final class GoogleConnectPanel {
  static final int REQUEST=81;
  private final Activity activity;
@@ -30,7 +30,7 @@ final class GoogleConnectPanel {
  interface MappingAi {void suggest(List<String> headers,java.util.function.Consumer<FormMapping.Role[]> done);}
  private final MappingAi mappingAi;private final LinearLayout configuration,advanced;
  private volatile boolean foreground,enabled,closed;private volatile boolean running,authorizing;private boolean downloadEnabled;private volatile long epoch;private long delay=ConnectPolicy.ACTIVE_MS;private String resumeColumn="",portfolioColumn="",positionColumn="",identityColumn="";
- private String token="",id="",sheetTab="";
+ private String token="",id="",sheetTab="";private List<String> sheetTabs=Collections.emptyList();private int tabIndex=0;
  GoogleConnectPanel(Activity a,LinearLayout parent,File root,AttachmentHandler receiver,BooleanSupplier canAuthorize,MappingAi mappingAi,Runnable inboxChanged){
   this.inboxChanged=inboxChanged;
   this.mappingAi=mappingAi;
@@ -38,7 +38,7 @@ final class GoogleConnectPanel {
   status=new TextView(a);WorkspaceUi.status(status);status.setText("ยังไม่ได้เชื่อมต่อ");parent.addView(status);
   configuration=new LinearLayout(a);configuration.setOrientation(LinearLayout.VERTICAL);parent.addView(configuration);
   link=new EditText(a);link.setHint("ลิงก์ Google Sheets ตอบกลับ");link.setSingleLine(true);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setText(settings.getString("link",""));WorkspaceUi.field(link);WorkspaceUi.add(configuration,link);
-  tab=new EditText(a);tab.setHint("ชื่อแท็บในชีต");tab.setSingleLine(true);tab.setText(settings.getString("tab","การตอบแบบฟอร์ม 1"));WorkspaceUi.field(tab);WorkspaceUi.add(configuration,tab);
+  tab=new EditText(a);tab.setHint("ชื่อแท็บในชีต (หลายแท็บ: หนึ่งชื่อต่อบรรทัด)");tab.setSingleLine(false);tab.setMaxLines(5);tab.setText(settings.getString("tab","การตอบแบบฟอร์ม 1"));WorkspaceUi.field(tab);WorkspaceUi.add(configuration,tab);
   attachments=new CheckBox(a);attachments.setText("นำเข้าไฟล์แนบ");attachments.setChecked(settings.getBoolean("attachments",false));WorkspaceUi.check(attachments);WorkspaceUi.add(configuration,attachments);
   advancedToggle=new Button(a);advancedToggle.setAllCaps(false);advancedToggle.setText("ขั้นสูง ▾");style(advancedToggle,false);WorkspaceUi.add(configuration,advancedToggle);advanced=new LinearLayout(a);advanced.setOrientation(LinearLayout.VERTICAL);advanced.setVisibility(View.GONE);configuration.addView(advanced);advancedToggle.setOnClickListener(v->{boolean open=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(open?View.VISIBLE:View.GONE);advancedToggle.setText(open?"ขั้นสูง ▴":"ขั้นสูง ▾");});
   resumeHeader=new EditText(a);resumeHeader.setSingleLine(true);resumeHeader.setHint("ชื่อคอลัมน์ Resume (เว้นว่างได้)");resumeHeader.setText(settings.getString("resume",""));WorkspaceUi.field(resumeHeader);WorkspaceUi.add(advanced,resumeHeader);
@@ -55,10 +55,10 @@ final class GoogleConnectPanel {
  private void style(Button b,boolean primary){WorkspaceUi.button(b,primary);}
  private void authorize(){
   if(closed||running||authorizing)return;if(!canAuthorize.getAsBoolean()){status.setText("รอให้งานในเครื่องหยุดก่อนเชื่อมต่อ");return;}
-  try{id=GoogleResponseSync.sheetId(link.getText().toString());sheetTab=tab.getText().toString().trim();if(sheetTab.isEmpty()||sheetTab.length()>100)throw new IllegalArgumentException();}
+  try{id=GoogleResponseSync.sheetId(link.getText().toString());LinkedHashSet<String> names=new LinkedHashSet<>();for(String line:tab.getText().toString().split("\\r?\\n")){String name=line.trim();if(name.isEmpty())continue;if(name.length()>100)throw new IllegalArgumentException();names.add(name);}if(names.isEmpty()||names.size()>10)throw new IllegalArgumentException();sheetTabs=new ArrayList<>(names);tabIndex=0;sheetTab=sheetTabs.get(0);}
   catch(Exception e){status.setText("ตรวจลิงก์และชื่อแท็บก่อน");return;}
   downloadEnabled=attachments.isChecked();resumeColumn=resumeHeader.getText().toString().trim();portfolioColumn=portfolioHeader.getText().toString().trim();positionColumn=positionHeader.getText().toString().trim();identityColumn=identityHeader.getText().toString().trim();if(downloadEnabled&&(resumeColumn.length()>200||portfolioColumn.length()>200||positionColumn.length()>200||identityColumn.length()>200)){status.setText("ระบุหัวคอลัมน์ไฟล์แนบ");return;}
-  wifiRequired=wifiOnly.isChecked();settings.edit().putString("link",link.getText().toString().trim()).putString("tab",sheetTab).putString("resume",resumeColumn).putString("portfolio",portfolioColumn).putString("position",positionColumn).putString("identity",identityColumn).putBoolean("wifi",wifiRequired).putBoolean("attachments",downloadEnabled).apply();authorizing=true;renderControls();status.setText("กำลังขอสิทธิ์ Google…");long requestEpoch=++epoch;
+  wifiRequired=wifiOnly.isChecked();settings.edit().putString("link",link.getText().toString().trim()).putString("tab",tab.getText().toString().trim()).putString("resume",resumeColumn).putString("portfolio",portfolioColumn).putString("position",positionColumn).putString("identity",identityColumn).putBoolean("wifi",wifiRequired).putBoolean("attachments",downloadEnabled).apply();authorizing=true;renderControls();status.setText("กำลังขอสิทธิ์ Google…");long requestEpoch=++epoch;
   List<Scope> scopes=new ArrayList<>();scopes.add(new Scope(GoogleResponseSync.SCOPE));if(downloadEnabled)scopes.add(new Scope(GoogleResponseSync.DRIVE_SCOPE));
   AuthorizationRequest request=AuthorizationRequest.builder().setRequestedScopes(scopes).build();
   Identity.getAuthorizationClient(activity).authorize(request).addOnSuccessListener(result->{
@@ -97,7 +97,7 @@ final class GoogleConnectPanel {
      if(ConnectPolicy.requiresUser(code)){disconnect("เข้าถึงชีตไม่ได้ (HTTP "+code+") · ตรวจสิทธิ์ ลิงก์ หรืออนุญาตอีกครั้ง");return;}
     }
     if(failure!=null){delay=ConnectPolicy.backoff(delay);setStatus("เชื่อมต่อสะดุด · ลองใหม่อัตโนมัติ");}
-    else{if(!completed.mappingValid){if(foreground)reviewMapping(completed);return;}lastSource=completed.source;retryNeeded=summary!=null&&summary.retryable>0;if(summary!=null)setQueue(summary.text);renderControls();delay=ConnectPolicy.nextDelay(completed.more,completed.added,completed.downloadable,completed.processable);setStatus("เชื่อมต่อแล้ว · "+(completed.more?"กำลังอ่านข้อมูลต่อ":"ตรวจข้อมูลรอบล่าสุดเสร็จ")+"\nพบ "+completed.rows+" รายการในช่วงนี้ · ใหม่ "+completed.added+(completed.capped?" · จำกัด 20,000 แถว":"")+(downloadEnabled?(completed.mappingValid?" · รอไฟล์ "+completed.queued:" · ตรวจชื่อคอลัมน์ไฟล์แนบในรายละเอียดการนำเข้า"):""));if(!completed.more&&foreground)inboxChanged.run();if(downloadEnabled&&completed.mappingValid&&completed.queued>0&&foreground)receiver.ready(sync,completed.source,access,()->ConnectPolicy.cancelled(epoch,current,foreground,enabled,closed,networkAllowed()),completed.downloadable,completed.processable);}
+    else{if(!completed.mappingValid){if(foreground)reviewMapping(completed);return;}lastSource=completed.source;retryNeeded=summary!=null&&summary.retryable>0;if(summary!=null)setQueue(summary.text);renderControls();delay=ConnectPolicy.nextDelay(completed.more,completed.added,completed.downloadable,completed.processable);setStatus("เชื่อมต่อแล้ว · "+name+" · "+(completed.more?"กำลังอ่านข้อมูลต่อ":"ตรวจข้อมูลรอบล่าสุดเสร็จ")+"\nพบ "+completed.rows+" รายการในช่วงนี้ · ใหม่ "+completed.added+(completed.capped?" · จำกัด 20,000 แถว":"")+(downloadEnabled?(completed.mappingValid?" · รอไฟล์ "+completed.queued:" · ตรวจชื่อคอลัมน์ไฟล์แนบในรายละเอียดการนำเข้า"):""));if(!completed.more&&foreground)inboxChanged.run();if(downloadEnabled&&completed.mappingValid&&completed.queued>0&&foreground)receiver.ready(sync,completed.source,access,()->ConnectPolicy.cancelled(epoch,current,foreground,enabled,closed,networkAllowed()),completed.downloadable,completed.processable);if(!completed.more&&sheetTabs.size()>1){tabIndex=(tabIndex+1)%sheetTabs.size();sheetTab=sheetTabs.get(tabIndex);if(tabIndex!=0)delay=ConnectPolicy.ACTIVE_MS;}}
     schedule(delay);
    });
   });
