@@ -248,8 +248,8 @@ public final class MainActivity extends Activity {
   for(int i=0;i<engines.length;i++){File f=engines[i];out.append("\n--- ").append(names[i]).append(" ---\n");if(!f.isDirectory()){out.append("ยังไม่ติดตั้ง\n");continue;}String key=deepKey("deep-v3:"+item.sha+":"+item.index+":"+batch.config+":"+names[i]+":"+trialFingerprint(f)+":false");sbr.recruitlens.v06.PageStore cache=new sbr.recruitlens.v06.PageStore(new File(workspaceDir(),"deep-analysis").toPath(),key,item.pages);out.append(cache.done(loc.page)?cache.read(loc.page):"ไม่มีผลที่บันทึก").append('\n');}
   if(gemmaQualified()){File f=GemmaModel.file(root);String key=deepKey("deep-v3:"+item.sha+":"+item.index+":"+batch.config+":Gemma 4 E4B:"+engineFingerprint(f)+":false");sbr.recruitlens.v06.PageStore cache=new sbr.recruitlens.v06.PageStore(new File(workspaceDir(),"deep-analysis").toPath(),key,item.pages);out.append("\n--- Gemma 4 E4B ---\n").append(cache.done(loc.page)?cache.read(loc.page):"ไม่มีผลที่บันทึก");}String value=out.toString();post(()->showTextDialog("ผลการอ่านเสริม",value));
  }
- private String deepReport(File dir,DocumentBatch batch,int start,int count,java.util.function.BooleanSupplier halted,boolean jd)throws Exception{return deepReport(dir,batch,start,count,halted,jd,false);}
- private String deepReport(File dir,DocumentBatch batch,int start,int count,java.util.function.BooleanSupplier halted,boolean jd,boolean visualOnly)throws Exception{
+ private String deepReport(File dir,DocumentBatch batch,int start,int count,java.util.function.BooleanSupplier halted,boolean jd)throws Exception{return deepReport(dir,batch,start,count,halted,jd,false,true);}
+ private String deepReport(File dir,DocumentBatch batch,int start,int count,java.util.function.BooleanSupplier halted,boolean jd,boolean visualOnly,boolean portfolio)throws Exception{
   DocumentBatch.Item item=batch.locate(start).item;StringBuilder out=new StringBuilder("\n\n--- การอ่านเชิงลึกอัตโนมัติ ---\n");boolean allReady=true;
   out.append("ผลเสริมจาก AI เป็นข้อมูลสำหรับตรวจต้นฉบับ ไม่ใช่คะแนนหรือการตัดสินผู้สมัคร\n");
   boolean images=item.kind.equals("PDF")||item.kind.equals("IMAGE");File glm=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),q35=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35);
@@ -262,11 +262,12 @@ public final class MainActivity extends Activity {
    if(ocr)usedOcr=true;else if(visual)usedVision=true;else usedText=true;
    String key=deepKey("deep-v3:"+item.sha+":"+item.index+":"+batch.config+":"+names[engine]+":"+engineFingerprint(model)+":"+jd);
    sbr.recruitlens.v06.PageStore cache=new sbr.recruitlens.v06.PageStore(new File(dir,"deep-analysis").toPath(),key,count);
-   int failed=0;long omitted=0;
+   int failed=0,skipped=0,required=0,completed=0;long omitted=0;
    try(VisionSource source=visual?batch.visionSource(item,halted):null){
     for(int i=0;i<count;i++){
      if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");
-     if(cache.done(i))continue;
+     if(visual&&visualOnly&&!VisualPagePolicy.needsImage(batch.read(start+i),portfolio,item.kind.equals("IMAGE"),ocr)){skipped++;continue;}
+     required++;if(cache.done(i)){completed++;continue;}
      try{
       String value;
       if(visual){NativeMnn.Result ai=visionBitmap(source.render(i),model,engine==3);value=ai.text.trim();if(value.isEmpty()||AiDiagnostics.repeated(value))throw new IOException("Invalid image response");}
@@ -281,15 +282,15 @@ public final class MainActivity extends Activity {
        if(chunks.omitted()>0)part.append("\n[ข้อความเกินขีดจำกัดชุดย่อย: ").append(chunks.omitted()).append(" ชิ้น]");
        value=part.length()==0?"ไม่เลือกข้อความอ้างอิงในหน่วยนี้":part.toString();
       }
-      if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");cache.commit(i,value);
+      if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");cache.commit(i,value);completed++;
      }catch(Exception|LinkageError e){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");failed++;unloadModels();}
      reportProgress(names[engine]+" · หน่วย "+(i+1)+"/"+count,100*(i+1)/count);
     }
    }finally{unloadModels();}
-   if(cache.completed()!=count)allReady=false;out.append("\n").append(names[engine]).append(" · บันทึกผล ").append(cache.completed()).append("/").append(count).append(" หน่วย · ไม่สำเร็จรอบนี้ ").append(failed).append('\n');
+   if(completed!=required)allReady=false;out.append("\n").append(names[engine]).append(" · บันทึกผล ").append(completed).append("/").append(required).append(" หน่วยที่เลือก · ไม่สำเร็จรอบนี้ ").append(failed).append(" · ข้ามตามนโยบาย ").append(skipped).append('\n');
    if(visual)out.append("ข้อความจากภาพที่ AI เสนอ ต้องเทียบต้นฉบับ\n");
-   int shown=0;for(int i=0;i<count;i++)if(cache.done(i)){String v=cache.read(i);if(out.length()+v.length()>62000||shown>=20)break;out.append("\nหน่วย ").append(i+1).append(": ").append(v).append('\n');shown++;}
-   if(shown<cache.completed())out.append("ผลที่เหลือบันทึกแยกตามหน่วยในคลัง · รายงานสรุปจำกัดขนาด\n");
+   int shown=0;for(int i=0;i<count;i++)if(cache.done(i)&&(!visual||!visualOnly||VisualPagePolicy.needsImage(batch.read(start+i),portfolio,item.kind.equals("IMAGE"),ocr))){String v=cache.read(i);if(out.length()+v.length()>62000||shown>=20)break;out.append("\nหน่วย ").append(i+1).append(": ").append(v).append('\n');shown++;}
+   if(shown<completed)out.append("ผลที่เหลือบันทึกแยกตามหน่วยในคลัง · รายงานสรุปจำกัดขนาด\n");
    if(omitted>0)out.append("ข้อความที่ไม่แสดงเพิ่มเติม ").append(omitted).append('\n');
   }
   if((installedVision&&!usedVision)||(installedText&&!usedText)||(installedOcr&&!usedOcr))allReady=false;
@@ -1021,7 +1022,7 @@ public final class MainActivity extends Activity {
   }
   if(stop.get())return;
   unloadModels();
-  for(RecruitmentStore.AttachmentRef f:files){if(stop.get())return;if(!"imported".equals(f.state)||r.policy==0&&f.role.equals("Portfolio"))continue;File dir=WorkspaceStore.directory(root,f.batch);DocumentBatch b=DocumentBatch.load(dir);int start=0;for(DocumentBatch.Item item:b.items){if(stop.get())return;if(item.kind.equals("PDF")||item.kind.equals("IMAGE")){String visual=deepReport(dir,b,start,item.pages,stop::get,false,true);String section="\n"+f.role+" · "+item.name+" · ผลจากภาพ (ยังไม่ยืนยัน ต้องเทียบต้นฉบับ)\n"+visual;if(report.length()+section.length()<=175000)report.append(section);else if(report.indexOf("[รายงานจำกัดขนาด]")<0)report.append("\n[รายงานจำกัดขนาด] ตรวจผลภาพเพิ่มเติมในคลังเอกสาร\n");}start+=item.pages;}}
+  for(RecruitmentStore.AttachmentRef f:files){if(stop.get())return;if(!"imported".equals(f.state)||r.policy==0&&f.role.equals("Portfolio"))continue;File dir=WorkspaceStore.directory(root,f.batch);DocumentBatch b=DocumentBatch.load(dir);int start=0;for(DocumentBatch.Item item:b.items){if(stop.get())return;if(item.kind.equals("PDF")||item.kind.equals("IMAGE")){String visual=deepReport(dir,b,start,item.pages,stop::get,false,true,f.role.equals("Portfolio"));String section="\n"+f.role+" · "+item.name+" · ผลจากภาพ (ยังไม่ยืนยัน ต้องเทียบต้นฉบับ)\n"+visual;if(report.length()+section.length()<=175000)report.append(section);else if(report.indexOf("[รายงานจำกัดขนาด]")<0)report.append("\n[รายงานจำกัดขนาด] ตรวจผลภาพเพิ่มเติมในคลังเอกสาร\n");}start+=item.pages;}}
   if(stop.get())return;report.insert(0,"ตรวจข้อความ "+read+"/"+total+" หน่วย · ไม่มีข้อความ "+empty+" หน่วย · ตรวจภาพต้นฉบับเพิ่มเติม\n");if(report.indexOf("[รายงานจำกัดขนาด]")>=0)report.append("\nรายงานแสดงบางส่วน · ตรวจต้นฉบับเพิ่มเติม");
   try(RecruitmentStore db=new RecruitmentStore(root)){if(!RecruitmentStore.revision(files).equals(RecruitmentStore.revision(db.attachments(e))))throw new IOException("Attachments changed");db.saveEvidence(e,RecruitmentStore.revision(files),r.version,report.toString());}if(interactive){refreshRecruitment();openApplication(e);}
  }
