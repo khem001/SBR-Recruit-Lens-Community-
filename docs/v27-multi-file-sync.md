@@ -1,0 +1,2 @@
+# Multi-file sync
+Accept up to ten spreadsheet links and ten tab names, with at most thirty file/tab combinations. The same tab names are applied to each file. Rotate only after complete sweep or source failure. HTTP 401 still requires reauthorization; other source-specific HTTP errors skip to the next source in multi-source mode. Existing mapping confirmation and single-source behavior retained. No persisted OAuth token. Per-file tab configuration, mapping cancellation isolation and real OAuth testing remain pending.
