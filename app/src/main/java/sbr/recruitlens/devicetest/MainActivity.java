@@ -254,8 +254,10 @@ public final class MainActivity extends Activity {
   out.append("ผลเสริมจาก AI เป็นข้อมูลสำหรับตรวจต้นฉบับ ไม่ใช่คะแนนหรือการตัดสินผู้สมัคร\n");
   boolean images=item.kind.equals("PDF")||item.kind.equals("IMAGE");File glm=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),q35=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35);
   File[] engines={qwen4b(),q35,visionModel(),glm,qwen4b(),analysisModel(),model(),GemmaModel.file(root)};String[] names={"Qwen3.5 4B · ภาพ","Qwen3.5","Qwen Vision","GLM-OCR","Qwen3.5 4B · ข้อความ","โมเดลข้อความเสริม","Qwen3","Gemma 4 E4B"};boolean usedVision=false,usedText=false,usedOcr=false,installedVision=false,installedText=false,installedOcr=false;
+  boolean needsVision=false,needsOcr=false;
+  if(visualOnly&&images){for(int i=0;i<count;i++){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");String record=batch.read(start+i);needsVision|=VisualPagePolicy.needsImage(record,portfolio,item.kind.equals("IMAGE"),false);needsOcr|=VisualPagePolicy.needsImage(record,portfolio,item.kind.equals("IMAGE"),true);}}
   for(int engine=0;engine<engines.length;engine++){
-   if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");File model=engines[engine];boolean visual=engine<4,ocr=engine==3;if(visualOnly&&!visual)continue;if(ocr?usedOcr:visual?usedVision:usedText)continue;if(ocr?!ModelChoice.allowsOcr(ocrSelection(),model.getName()):!allows(model,visual))continue;
+   if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");File model=engines[engine];boolean visual=engine<4,ocr=engine==3;if(visualOnly&&(!visual||(ocr?!needsOcr:!needsVision)))continue;if(ocr?usedOcr:visual?usedVision:usedText)continue;if(ocr?!ModelChoice.allowsOcr(ocrSelection(),model.getName()):!allows(model,visual))continue;
    if(visual&&!images)continue;boolean gemma=engine==7;boolean installed=gemma?model.isFile():model.isDirectory();if(installed||!(ocr?ocrSelection():choice(visual)).equals(ModelChoice.AUTO)){if(ocr)installedOcr=true;else if(visual)installedVision=true;else installedText=true;}
    boolean ready=gemma?gemmaQualified():visual?readyVision(model,engine==3,halted):readyText(model,halted);
    if(!ready){out.append(names[engine]).append(": ").append(installed?"ยังไม่ผ่านการตรวจความพร้อม":"ยังไม่ติดตั้ง").append('\n');continue;}
@@ -286,7 +288,7 @@ public final class MainActivity extends Activity {
      }catch(Exception|LinkageError e){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");failed++;unloadModels();}
      reportProgress(names[engine]+" · หน่วย "+(i+1)+"/"+count,100*(i+1)/count);
     }
-   }finally{unloadModels();}
+   }finally{if(!visualOnly)unloadModels();}
    if(completed!=required)allReady=false;out.append("\n").append(names[engine]).append(" · บันทึกผล ").append(completed).append("/").append(required).append(" หน่วยที่เลือก · ไม่สำเร็จรอบนี้ ").append(failed).append(" · ข้ามตามนโยบาย ").append(skipped).append('\n');
    if(visual)out.append("ข้อความจากภาพที่ AI เสนอ ต้องเทียบต้นฉบับ\n");
    int shown=0;for(int i=0;i<count;i++)if(cache.done(i)&&(!visual||!visualOnly||VisualPagePolicy.needsImage(batch.read(start+i),portfolio,item.kind.equals("IMAGE"),ocr))){String v=cache.read(i);if(out.length()+v.length()>62000||shown>=20)break;out.append("\nหน่วย ").append(i+1).append(": ").append(v).append('\n');shown++;}
@@ -294,6 +296,8 @@ public final class MainActivity extends Activity {
    if(omitted>0)out.append("ข้อความที่ไม่แสดงเพิ่มเติม ").append(omitted).append('\n');
   }
   if((installedVision&&!usedVision)||(installedText&&!usedText)||(installedOcr&&!usedOcr))allReady=false;
+  if(visualOnly&&needsVision&&!usedVision){allReady=false;out.append("\nยังไม่มี Vision ที่พร้อมสำหรับหน้าที่ต้องตรวจภาพ\n");}
+  if(visualOnly&&!allReady)throw new IOException("การตรวจภาพยังไม่ครบ · ผลที่สำเร็จบันทึกไว้แล้ว");
   if(!jd&&!visualOnly){Path marker=new File(dir,"deep-complete-"+start+".txt").toPath();if(allReady)Files.write(marker,deepPlan(batch,start).getBytes(java.nio.charset.StandardCharsets.UTF_8));else Files.deleteIfExists(marker);}
   return out.toString();
  }
@@ -1022,7 +1026,7 @@ public final class MainActivity extends Activity {
   }
   if(stop.get())return;
   unloadModels();
-  for(RecruitmentStore.AttachmentRef f:files){if(stop.get())return;if(!"imported".equals(f.state)||r.policy==0&&f.role.equals("Portfolio"))continue;File dir=WorkspaceStore.directory(root,f.batch);DocumentBatch b=DocumentBatch.load(dir);int start=0;for(DocumentBatch.Item item:b.items){if(stop.get())return;if(item.kind.equals("PDF")||item.kind.equals("IMAGE")){String visual=deepReport(dir,b,start,item.pages,stop::get,false,true,f.role.equals("Portfolio"));String section="\n"+f.role+" · "+item.name+" · ผลจากภาพ (ยังไม่ยืนยัน ต้องเทียบต้นฉบับ)\n"+visual;if(report.length()+section.length()<=175000)report.append(section);else if(report.indexOf("[รายงานจำกัดขนาด]")<0)report.append("\n[รายงานจำกัดขนาด] ตรวจผลภาพเพิ่มเติมในคลังเอกสาร\n");}start+=item.pages;}}
+  try{for(RecruitmentStore.AttachmentRef f:files){if(stop.get())return;if(!"imported".equals(f.state)||r.policy==0&&f.role.equals("Portfolio"))continue;File dir=WorkspaceStore.directory(root,f.batch);DocumentBatch b=DocumentBatch.load(dir);int start=0;for(DocumentBatch.Item item:b.items){if(stop.get())return;if(item.kind.equals("PDF")||item.kind.equals("IMAGE")){String visual=deepReport(dir,b,start,item.pages,stop::get,false,true,f.role.equals("Portfolio"));String section="\n"+f.role+" · "+item.name+" · ผลจากภาพ (ยังไม่ยืนยัน ต้องเทียบต้นฉบับ)\n"+visual;if(report.length()+section.length()<=175000)report.append(section);else if(report.indexOf("[รายงานจำกัดขนาด]")<0)report.append("\n[รายงานจำกัดขนาด] ตรวจผลภาพเพิ่มเติมในคลังเอกสาร\n");}start+=item.pages;}}}finally{unloadModels();}
   if(stop.get())return;report.insert(0,"ตรวจข้อความ "+read+"/"+total+" หน่วย · ไม่มีข้อความ "+empty+" หน่วย · ตรวจภาพต้นฉบับเพิ่มเติม\n");if(report.indexOf("[รายงานจำกัดขนาด]")>=0)report.append("\nรายงานแสดงบางส่วน · ตรวจต้นฉบับเพิ่มเติม");
   try(RecruitmentStore db=new RecruitmentStore(root)){if(!RecruitmentStore.revision(files).equals(RecruitmentStore.revision(db.attachments(e))))throw new IOException("Attachments changed");db.saveEvidence(e,RecruitmentStore.revision(files),r.version,report.toString());}if(interactive){refreshRecruitment();openApplication(e);}
  }

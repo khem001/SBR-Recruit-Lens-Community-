@@ -1,0 +1,2 @@
+# Visual completion
+Preflight page routing before probing visual engines; skip unused engine roles. Keep native visual session across documents within one application where engine remains the same. Release at application visual phase exit. Required visual pages with missing model or failed inference prevent publishing a completed application report; existing page checkpoints remain available for retry. Explicit document report behavior unchanged. Existing previously published evidence is retained; migration/invalidation pending. Physical performance not measured.
