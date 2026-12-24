@@ -1,0 +1,2 @@
+# Original storage
+Optional hard links for verified identical originals in matching indexed document configurations. Atomic replacement preserves independent paths; deleting one path leaves other links intact. Unsupported filesystems retain independent copies. Applied when OCR runs, not a bulk migration. Existing completed workspaces are not automatically compacted. Originals must remain immutable. Host regression tests link and independent deletion; Android filesystem support and actual storage savings remain unverified.

@@ -184,6 +184,23 @@ final class DocumentBatch {
   if(!hash(md).equals(i.sha))throw new IOException("Original integrity check failed");return file;
  }
  void verifyOriginals(BooleanSupplier stop)throws Exception{for(Item item:items)verified(item,stop);}
+ /** Optional same-filesystem hard links preserve independent paths and deletion semantics. */
+ void compactOriginals(File root,BooleanSupplier stop)throws Exception{
+  try(WorkspaceStore db=new WorkspaceStore(root)){
+   for(WorkspaceStore.Entry entry:db.unindexed()){check(stop);try{db.index(entry.id,load(WorkspaceStore.directory(root,entry.id)));}catch(IOException ignored){}}
+   for(Item target:items){check(stop);boolean linked=false;
+    for(WorkspaceStore.Entry entry:db.matching(identity(target))){check(stop);DocumentBatch other;try{other=load(WorkspaceStore.directory(root,entry.id));}catch(IOException ex){continue;}
+     for(Item source:other.items){if(!identity(target).equals(other.identity(source)))continue;
+      Path dest=path(dir,target.index),src=path(other.dir,source.index);if(dest.equals(src))continue;
+      try{if(Files.isSameFile(dest,src)){linked=true;break;}other.verified(source,stop);verified(target,stop);check(stop);
+       if(OriginalLink.replace(src,dest)){linked=true;break;}
+      }catch(InterruptedIOException ex){throw ex;}catch(Exception ex){/* Keep independent original if linking is unavailable. */}
+     }
+     if(linked)break;
+    }
+   }
+  }
+ }
  String identity(Item item){return config+":"+item.kind+":"+item.sha+":"+item.pages;}
  /** Reuse only verified originals and identical OCR configuration. Each target page remains independently durable. */
  void reuseCompleted(File root,BooleanSupplier stop)throws Exception{
