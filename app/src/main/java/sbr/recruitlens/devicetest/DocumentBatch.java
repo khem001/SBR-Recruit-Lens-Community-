@@ -184,6 +184,24 @@ final class DocumentBatch {
   if(!hash(md).equals(i.sha))throw new IOException("Original integrity check failed");return file;
  }
  void verifyOriginals(BooleanSupplier stop)throws Exception{for(Item item:items)verified(item,stop);}
+ /** Reuse only verified originals and identical OCR configuration. Each target page remains independently durable. */
+ void reuseCompleted(File root,BooleanSupplier stop)throws Exception{
+  if(completed()==count)return;
+  List<WorkspaceStore.Entry> rows;try(WorkspaceStore db=new WorkspaceStore(root)){rows=db.all();}
+  Map<String,Item> pending=new HashMap<>();for(Item item:items)if(store(item).completed()!=item.pages)pending.put(item.kind+":"+item.sha+":"+item.pages,item);
+  for(WorkspaceStore.Entry entry:rows){
+   check(stop);if(pending.isEmpty())break;if(!JOB.equals(entry.job))continue;
+   DocumentBatch other;try{other=load(WorkspaceStore.directory(root,entry.id));}catch(IOException ex){continue;}
+   if(dir.equals(other.dir)||!config.equals(other.config))continue;
+   for(Item source:other.items){
+    check(stop);String key=source.kind+":"+source.sha+":"+source.pages;Item target=pending.get(key);if(target==null)continue;
+    try{PageStore from=other.store(source),to=store(target);if(from.completed()!=source.pages)continue;other.verified(source,stop);verified(target,stop);
+     for(int i=0;i<target.pages;i++){check(stop);if(!to.done(i))to.commit(i,from.read(i));}
+     if(to.completed()==target.pages)pending.remove(key);
+    }catch(InterruptedIOException ex){throw ex;}catch(Exception ex){/* Fall back to normal OCR; preserve committed pages. */}
+   }
+  }
+ }
  RunResult run(File lang,boolean forceOcr,boolean quality,BooleanSupplier stop,Progress progress)throws Exception{
   int done=completed(),failed=0;String first="";Map<String,Item> completedByHash=new HashMap<>();
   for(Item item:items){

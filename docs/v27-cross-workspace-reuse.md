@@ -1,0 +1,2 @@
+# Cross-workspace OCR reuse
+Reuse completed pages only for matching SHA-256, type, page count and OCR configuration. Verify both originals before copying missing page records. Cancel safely and retain per-page checkpoints. Normal OCR remains fallback. Applied to manual and Google imports; Google now validates current OCR configuration before processing. Originals remain independent. Catalog scan cost and real device performance remain to be measured. Physical deduplication and multi-source scheduling are not implemented.
