@@ -1,0 +1,2 @@
+# Document hash index
+Persist an index keyed by OCR configuration, kind, SHA-256 and page count. Lazily index existing catalog entries once, retry unreadable manifests later. Query only matching workspaces when reusing OCR. Delete index entries with catalog removal. Original verification remains mandatory. No physical file deletion or sharing introduced. Index migration and performance require device validation.

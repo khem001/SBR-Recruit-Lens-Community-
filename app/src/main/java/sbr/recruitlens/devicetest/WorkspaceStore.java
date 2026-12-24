@@ -18,6 +18,9 @@ final class WorkspaceStore implements AutoCloseable {
   if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Cannot create workspace");
   db=SQLiteDatabase.openOrCreateDatabase(new File(root,"workspace.sqlite"),null);
   db.execSQL("CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, job TEXT NOT NULL, title TEXT NOT NULL, created INTEGER NOT NULL)");
+  db.execSQL("CREATE TABLE IF NOT EXISTS document_hash_index (batch_id TEXT NOT NULL, identity TEXT NOT NULL, PRIMARY KEY(batch_id,identity))");
+  db.execSQL("CREATE INDEX IF NOT EXISTS document_hash_lookup ON document_hash_index(identity,batch_id)");
+  db.execSQL("CREATE TABLE IF NOT EXISTS document_indexed (batch_id TEXT PRIMARY KEY)");
  }
  static boolean valid(String id){return LEGACY.equals(id)||(id!=null&&id.matches("[a-f0-9]{32}"));}
  static File directory(File root,String id)throws IOException{
@@ -33,6 +36,9 @@ final class WorkspaceStore implements AutoCloseable {
  Entry get(String id){try(Cursor c=db.query("batches",new String[]{"id","job","title","created"},"id=?",new String[]{id},null,null,null)){return c.moveToFirst()?entry(c):null;}}
  List<Entry> all(){ArrayList<Entry> rows=new ArrayList<>();try(Cursor c=db.query("batches",new String[]{"id","job","title","created"},null,null,null,null,"created DESC, id")){while(c.moveToNext())rows.add(entry(c));}return rows;}
  private static Entry entry(Cursor c){return new Entry(c.getString(0),c.getString(1),c.getString(2),c.getLong(3));}
- void remove(String id){db.delete("batches","id=?",new String[]{id});}
+ List<Entry> unindexed(){ArrayList<Entry> out=new ArrayList<>();try(Cursor c=db.rawQuery("SELECT id,job,title,created FROM batches WHERE job=? AND NOT EXISTS(SELECT 1 FROM document_indexed i WHERE i.batch_id=batches.id)",new String[]{DocumentBatch.JOB})){while(c.moveToNext())out.add(entry(c));}return out;}
+ void index(String id,DocumentBatch batch){db.beginTransaction();try{db.delete("document_hash_index","batch_id=?",new String[]{id});for(DocumentBatch.Item item:batch.items){ContentValues v=new ContentValues();v.put("batch_id",id);v.put("identity",batch.identity(item));db.insertWithOnConflict("document_hash_index",null,v,SQLiteDatabase.CONFLICT_IGNORE);}ContentValues marker=new ContentValues();marker.put("batch_id",id);db.insertWithOnConflict("document_indexed",null,marker,SQLiteDatabase.CONFLICT_REPLACE);db.setTransactionSuccessful();}finally{db.endTransaction();}}
+ List<Entry> matching(String identity){ArrayList<Entry> out=new ArrayList<>();try(Cursor c=db.rawQuery("SELECT b.id,b.job,b.title,b.created FROM document_hash_index i JOIN batches b ON b.id=i.batch_id WHERE i.identity=? ORDER BY b.created DESC",new String[]{identity})){while(c.moveToNext())out.add(entry(c));}return out;}
+ void remove(String id){db.beginTransaction();try{db.delete("document_hash_index","batch_id=?",new String[]{id});db.delete("document_indexed","batch_id=?",new String[]{id});db.delete("batches","id=?",new String[]{id});db.setTransactionSuccessful();}finally{db.endTransaction();}}
  @Override public void close(){db.close();}
 }

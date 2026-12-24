@@ -184,11 +184,12 @@ final class DocumentBatch {
   if(!hash(md).equals(i.sha))throw new IOException("Original integrity check failed");return file;
  }
  void verifyOriginals(BooleanSupplier stop)throws Exception{for(Item item:items)verified(item,stop);}
+ String identity(Item item){return config+":"+item.kind+":"+item.sha+":"+item.pages;}
  /** Reuse only verified originals and identical OCR configuration. Each target page remains independently durable. */
  void reuseCompleted(File root,BooleanSupplier stop)throws Exception{
   if(completed()==count)return;
-  List<WorkspaceStore.Entry> rows;try(WorkspaceStore db=new WorkspaceStore(root)){rows=db.all();}
   Map<String,Item> pending=new HashMap<>();for(Item item:items)if(store(item).completed()!=item.pages)pending.put(item.kind+":"+item.sha+":"+item.pages,item);
+  List<WorkspaceStore.Entry> rows;try(WorkspaceStore db=new WorkspaceStore(root)){for(WorkspaceStore.Entry entry:db.unindexed()){check(stop);try{db.index(entry.id,load(WorkspaceStore.directory(root,entry.id)));}catch(IOException ignored){}}Map<String,WorkspaceStore.Entry> matches=new LinkedHashMap<>();for(Item item:pending.values())for(WorkspaceStore.Entry entry:db.matching(identity(item)))matches.put(entry.id,entry);rows=new ArrayList<>(matches.values());}
   for(WorkspaceStore.Entry entry:rows){
    check(stop);if(pending.isEmpty())break;if(!JOB.equals(entry.job))continue;
    DocumentBatch other;try{other=load(WorkspaceStore.directory(root,entry.id));}catch(IOException ex){continue;}
