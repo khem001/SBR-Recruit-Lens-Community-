@@ -1,0 +1,2 @@
+# Duplicate work and recovery
+Within a document batch, matching SHA-256, kind and page count can reuse completed OCR records after verifying the duplicate original. Existing page checkpoints remain intact and missing pages are committed individually. Originals and labels remain separate. Visual renderer opens lazily only when a selected page lacks cached output, avoiding unnecessary full-file verification on cache hits. Batch application analysis reads approved JD index once. Cross-workspace physical deduplication and durable multi-source queue redesign remain pending.

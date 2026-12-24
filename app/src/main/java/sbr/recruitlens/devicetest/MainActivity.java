@@ -265,14 +265,15 @@ public final class MainActivity extends Activity {
    String key=deepKey("deep-v3:"+item.sha+":"+item.index+":"+batch.config+":"+names[engine]+":"+engineFingerprint(model)+":"+jd);
    sbr.recruitlens.v06.PageStore cache=new sbr.recruitlens.v06.PageStore(new File(dir,"deep-analysis").toPath(),key,count);
    int failed=0,skipped=0,required=0,completed=0;long omitted=0;
-   try(VisionSource source=visual?batch.visionSource(item,halted):null){
+   VisionSource source=null;
+   try{
     for(int i=0;i<count;i++){
      if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");
      if(visual&&visualOnly&&!VisualPagePolicy.needsImage(batch.read(start+i),portfolio,item.kind.equals("IMAGE"),ocr)){skipped++;continue;}
      required++;if(cache.done(i)){completed++;continue;}
      try{
       String value;
-      if(visual){NativeMnn.Result ai=visionBitmap(source.render(i),model,engine==3);value=ai.text.trim();if(value.isEmpty()||AiDiagnostics.repeated(value))throw new IOException("Invalid image response");}
+      if(visual){if(source==null)source=batch.visionSource(item,halted);NativeMnn.Result ai=visionBitmap(source.render(i),model,engine==3);value=ai.text.trim();if(value.isEmpty()||AiDiagnostics.repeated(value))throw new IOException("Invalid image response");}
       else{
        sbr.recruitlens.v06.EvidenceChunks chunks=new sbr.recruitlens.v06.EvidenceChunks(count);chunks.scan(i,batch.read(start+i));StringBuilder part=new StringBuilder();boolean invalid=false;
        for(sbr.recruitlens.v06.EvidenceChunks.Chunk chunk:chunks.chunks()){
@@ -288,7 +289,7 @@ public final class MainActivity extends Activity {
      }catch(Exception|LinkageError e){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");failed++;unloadModels();}
      reportProgress(names[engine]+" · หน่วย "+(i+1)+"/"+count,100*(i+1)/count);
     }
-   }finally{if(!visualOnly)unloadModels();}
+   }finally{try{if(source!=null)source.close();}finally{if(!visualOnly)unloadModels();}}
    if(completed!=required)allReady=false;out.append("\n").append(names[engine]).append(" · บันทึกผล ").append(completed).append("/").append(required).append(" หน่วยที่เลือก · ไม่สำเร็จรอบนี้ ").append(failed).append(" · ข้ามตามนโยบาย ").append(skipped).append('\n');
    if(visual)out.append("ข้อความจากภาพที่ AI เสนอ ต้องเทียบต้นฉบับ\n");
    int shown=0;for(int i=0;i<count;i++)if(cache.done(i)&&(!visual||!visualOnly||VisualPagePolicy.needsImage(batch.read(start+i),portfolio,item.kind.equals("IMAGE"),ocr))){String v=cache.read(i);if(out.length()+v.length()>62000||shown>=20)break;out.append("\nหน่วย ").append(i+1).append(": ").append(v).append('\n');shown++;}
@@ -931,7 +932,8 @@ public final class MainActivity extends Activity {
   try{modelForAnalysis();}catch(IOException ex){available=false;}
   if(available&&!stop.get()){
    List<RecruitmentStore.Entry> inbox;try(RecruitmentStore db=new RecruitmentStore(root)){inbox=db.rows();}
-   for(RecruitmentStore.Entry e:inbox){if(stop.get())break;if(e.state!=1)continue;try{Properties jd=findApprovedJd(e.position);if(jd==null)continue;String id=jd.getProperty("source_id","");ReviewRubric r=ReviewRubric.read(id,jd);if(r==null||r.policy==1&&!e.portfolio||e.versions.contains(r.version))continue;analyzeApplication(e,r,id,false);if(!stop.get())applicationDone++;}catch(Exception ex){unloadModels();if(!stop.get())applicationFailed++;}}
+   Map<String,Properties> jdIndex=approvedJdIndex();
+   for(RecruitmentStore.Entry e:inbox){if(stop.get())break;if(e.state!=1)continue;try{Properties jd=matchApprovedJd(e.position,jdIndex);if(jd==null)continue;String id=jd.getProperty("source_id","");ReviewRubric r=ReviewRubric.read(id,jd);if(r==null||r.policy==1&&!e.portfolio||e.versions.contains(r.version))continue;analyzeApplication(e,r,id,false);if(!stop.get())applicationDone++;}catch(Exception ex){unloadModels();if(!stop.get())applicationFailed++;}}
   }
   refreshRecruitment();int n=done,f=failures,ad=applicationDone,af=applicationFailed;boolean modelReady=available;post(()->status.setText("ตรวจเอกสาร "+n+"/"+rows.size()+" ชุด · ใบสมัครวิเคราะห์ใหม่ "+ad+" · ตรวจสอบ "+(f+af)+(modelReady?"":" · ยังไม่พร้อม Local Text AI")+(stop.get()?" · หยุดแล้ว":"")));
  }

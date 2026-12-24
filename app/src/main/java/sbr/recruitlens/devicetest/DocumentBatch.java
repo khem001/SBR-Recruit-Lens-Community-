@@ -185,12 +185,14 @@ final class DocumentBatch {
  }
  void verifyOriginals(BooleanSupplier stop)throws Exception{for(Item item:items)verified(item,stop);}
  RunResult run(File lang,boolean forceOcr,boolean quality,BooleanSupplier stop,Progress progress)throws Exception{
-  int done=completed(),failed=0;String first="";
+  int done=completed(),failed=0;String first="";Map<String,Item> completedByHash=new HashMap<>();
   for(Item item:items){
-   if(stop.getAsBoolean())break;PageStore store=store(item);int before=store.completed();if(before==item.pages)continue;
+   if(stop.getAsBoolean())break;PageStore store=store(item);int before=store.completed();String identity=item.kind+":"+item.sha+":"+item.pages;if(before==item.pages){completedByHash.putIfAbsent(identity,item);continue;}
    try{
     File file=verified(item,stop);
-    if(item.kind.equals("PDF")){
+    Item duplicate=completedByHash.get(identity);
+    if(duplicate!=null){PageStore previous=store(duplicate);for(int i=0;i<item.pages;i++){check(stop);if(!store.done(i))store.commit(i,previous.read(i));}}
+    else if(item.kind.equals("PDF")){
      try(PdfPageOcr pdf=new PdfPageOcr(file);OfflineOcr ocr=new OfflineOcr(lang)){
       if(pdf.pages()!=item.pages)throw new IOException("PDF page count changed");
       PagePipeline.run(item.pages,store,new PagePipeline.Reader(){
@@ -216,7 +218,7 @@ final class DocumentBatch {
      check(stop);store.commit(0,record);
     }
    }catch(Exception e){if(stop.getAsBoolean())break;failed++;if(first.isEmpty())first=item.name+" · "+e.getClass().getSimpleName()+": "+Objects.toString(e.getMessage(),"");}
-   done+=store.completed()-before;progress.update(done,count);
+   if(store.completed()==item.pages)completedByHash.putIfAbsent(identity,item);done+=store.completed()-before;progress.update(done,count);
   }
   return new RunResult(completed(),failed,first);
  }
