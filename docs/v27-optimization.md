@@ -1,0 +1,2 @@
+# Optimization phase 1
+Removed private unreachable experimental report, document analysis, image analysis, portfolio analysis and associated vision cache key methods from MainActivity. Kept active vision engine, probes, deep reports, legacy workspace readers and all persisted data. Foreground idle Google sync interval 120 seconds; active 5 seconds, existing error backoff retained. Updated policy regression. Remaining phases: shared evidence pipeline, model lifecycle, scoped UI refresh, storage and recovery. No production signing until validation.

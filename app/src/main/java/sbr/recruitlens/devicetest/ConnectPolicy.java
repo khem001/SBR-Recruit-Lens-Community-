@@ -1,7 +1,7 @@
 package sbr.recruitlens.devicetest;
 /** One scheduler policy for the authorized foreground Google session. */
 final class ConnectPolicy {
- static final long ACTIVE_MS=5000, IDLE_MS=30000, MAX_MS=120000;
+ static final long ACTIVE_MS=5000, IDLE_MS=120000, MAX_MS=120000;
  private ConnectPolicy(){}
  static boolean canPoll(boolean foreground,boolean enabled,boolean closed,boolean running){return foreground&&enabled&&!closed&&!running;}
  static boolean cancelled(long epoch,long captured,boolean foreground,boolean enabled,boolean closed,boolean network){return epoch!=captured||!foreground||!enabled||closed||!network;}

@@ -297,55 +297,6 @@ public final class MainActivity extends Activity {
  }
  private String deepPlan(DocumentBatch b,int start)throws Exception{StringBuilder v=new StringBuilder("deep-v5:"+ocrSelection()+":"+choice(true)+":"+choice(false)+":"+b.config+":"+b.locate(start).item.sha);for(File f:new File[]{model(),analysisModel(),visionModel(),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35),qwen4b()})v.append(":").append(f.isDirectory()?trialFingerprint(f):"absent");v.append(":gemma:").append(gemmaStamp()).append(":").append(gemmaQualified());return deepKey(v.toString());}
  private boolean deepComplete(File dir,DocumentBatch b,int start)throws Exception{File marker=new File(dir,"deep-complete-"+start+".txt");return marker.isFile()&&marker.length()==64&&deepPlan(b,start).equals(new String(Files.readAllBytes(marker.toPath()),java.nio.charset.StandardCharsets.UTF_8));}
- private String routerReport(DocumentBatch batch,int start,int count,java.util.function.BooleanSupplier halted)throws Exception{
-  int text=0,visual=0,other=0;ArrayList<Integer> weak=new ArrayList<>();
-  String kind=batch.locate(start).item.kind;
-  for(int i=0;i<count;i++){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");sbr.recruitlens.v06.ModelRouter.Route route=sbr.recruitlens.v06.ModelRouter.route(kind,batch.read(start+i));switch(route){case TEXT_EVIDENCE:text++;break;case VISUAL_REVIEW:visual++;if(weak.size()<3)weak.add(i);break;default:other++;}}
-  StringBuilder result=new StringBuilder("\n\n--- วิธีอ่านเอกสาร ---\n");
-  result.append(sbr.recruitlens.v06.ModelRouter.engine(kind,mode()==2)).append(" · หน่วยที่อ่านได้ ").append(text).append(" · ควรตรวจภาพ ").append(visual).append(" · ควรตรวจต้นฉบับ ").append(other).append('\n');
-  File glm=OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM);
-  boolean verified=false;if(glm.isDirectory())try{verified=trialFingerprint(glm).equals(prefs.getString("glmVerified",""));}catch(Exception ignored){}
-  if(!ModelChoice.allowsOcr(ocrSelection(),glm.getName())||!sbr.recruitlens.v06.ModelRouter.canUseVision(sbr.recruitlens.v06.ModelRouter.Route.VISUAL_REVIEW,prefs.getBoolean("glmAssist",false),verified,glm.isDirectory())||weak.isEmpty())return result.toString();
-  result.append("\nGLM-OCR ช่วยอ่านทดลอง (สูงสุด 3 หน่วยต่อไฟล์) · ข้อความเสริม ไม่ใช่หลักฐานที่ยืนยันแล้ว\n");
-  try(VisionSource source=batch.visionSource(batch.locate(start).item,halted)){
-   for(int i:weak){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");try{Bitmap bitmap=source.render(i);if(bitmap==null)continue;NativeMnn.Result ai=visionBitmap(bitmap,glm,true);if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");
-    String value=ai.text.trim();if(value.isEmpty()||AiDiagnostics.repeated(value))throw new IOException("Invalid secondary text");result.append("\nหน่วย ").append(i+1).append(": ").append(value.substring(0,Math.min(value.length(),3000))).append("\nตรวจเทียบภาพต้นฉบับ\n");
-   }catch(Exception|LinkageError e){if(halted.getAsBoolean())throw new InterruptedIOException("Cancelled");result.append("หน่วย ").append(i+1).append(" · อ่านเสริมไม่สำเร็จ ใช้ผลเดิม\n");break;}}
-  }finally{NativeMnn.unload();}
-  if(visual>weak.size())result.append("ยังมีหน่วยที่ต้องตรวจภาพอีก ").append(visual-weak.size()).append(" หน่วย\n");
-  return result.toString();
- }
- private void analyzeDocument(int index)throws Exception{
-  if(!prefs.contains("job"))throw new IOException("นำเข้าเอกสารก่อน");
-  int start=0,count=pageCount();String title="PDF ที่นำเข้า";
-  DocumentBatch batch=mixedJob()?documents():null;
-  if(batch!=null){if(index<0)throw new IOException("เลือกไฟล์ก่อน");DocumentBatch.Location l=batch.locate(index);start=index-l.page;count=l.item.pages;title=l.item.name;}
-  else if(imageJob()){if(index<0)throw new IOException("เลือกภาพก่อน");start=index;count=1;title="ภาพ "+(index+1);}
-  sbr.recruitlens.v06.EvidenceChunks chunks=new sbr.recruitlens.v06.EvidenceChunks(count);
-  for(int i=0;i<count&&!stop.get();i++){
-   try{chunks.scan(i,batch==null?readPage(start+i):batch.read(start+i));}catch(java.nio.file.NoSuchFileException missing){}
-  }
-  StringBuilder output=new StringBuilder("ทดลองคัดหลักฐานด้วย AI: "+title+"\n");
-  output.append("อ่านผลจาก ").append(chunks.scanned()).append("/").append(count).append(" หน่วย · จำกัด AI 24 ชุดต่อรอบ\n");
-  output.append("แสดงเฉพาะบรรทัดจริงที่ AI อ้างอิงได้ ไม่ใช่คะแนนหรือผลตัดสินผู้สมัคร\n");
-  if(chunks.omitted()>0)output.append("ส่วนข้อความที่ไม่ได้ส่งให้ AI: ").append(chunks.omitted()).append(" ชิ้น — รายงานไม่ครอบคลุมทั้งหมด\n");
-  int done=0,rejected=0,empty=0;
-  for(sbr.recruitlens.v06.EvidenceChunks.Chunk chunk:chunks.chunks()){
-   if(stop.get())break;
-   try{
-    NativeMnn.Result ai=runTextModel(modelForAnalysis(),chunk.prompt());
-    if(stop.get())break;
-    List<String> selected=chunk.resolve(ai.text);
-    if(selected.isEmpty())empty++;
-    for(String line:selected)if(output.length()+line.length()<56000)output.append('\n').append(line);else output.append("\n[ถึงขีดจำกัดการแสดงผล]\n");
-   }catch(IllegalArgumentException invalid){rejected++;}
-   done++;reportProgress("AI คัดหลักฐาน "+done+"/"+chunks.chunks().size(),100*done/chunks.chunks().size());
-  }
-  output.append("\n\nAI ตรวจ ").append(done).append("/").append(chunks.chunks().size()).append(" ชุด · คำตอบผิดรูปแบบ ").append(rejected).append(" · ไม่เลือกหลักฐาน ").append(empty).append(" ชุด");
-  if(stop.get())output.append("\nหยุดก่อนตรวจครบ");
-  output.append("\nตรวจหลักฐานเทียบกับต้นฉบับก่อนใช้");
-  String report=output.toString();post(()->{documentReport=report;setReportText(report);status.setText("ผล AI พร้อมหลักฐานที่ตรวจรูปแบบแล้ว");});
- }
  private NativeMnn.Result visionBitmap(Bitmap original)throws Exception{for(File f:new File[]{qwen4b(),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35),visionModel(),OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.GLM)})if(allows(f,true)&&readyVision(f,f.getName().equals(ModelChoice.GLM),stop::get))return visionBitmap(original,f,f.getName().equals(ModelChoice.GLM));if(original!=null)original.recycle();throw new IOException("โมเดลภาพที่เลือกยังไม่พร้อม");}
  private NativeMnn.Result visionBitmap(Bitmap original,File chosen,boolean recognition)throws Exception{
   GemmaLocal.release();
@@ -367,70 +318,6 @@ public final class MainActivity extends Activity {
   p.setColor(Color.RED);c.drawRect(50,50,270,220,p);p.setColor(Color.BLUE);c.drawCircle(430,150,80,p);p.setColor(Color.BLACK);p.setTextSize(42);c.drawText("SBR TEST",100,370,p);
   NativeMnn.Result ai=visionBitmap(image);if(stop.get())return;
   post(()->{answer.setText("ภาพทดสอบ: สี่เหลี่ยมสีแดง วงกลมสีน้ำเงิน และข้อความ SBR TEST\nตรวจคำตอบเอง — การเข้ารหัสภาพสำเร็จไม่ได้รับรองความถูกต้อง\n\n"+ai.display());status.setText("Vision ทดสอบเสร็จ · ตรวจคำตอบ");});
- }
- private void analyzeImage(int index)throws Exception{
-  if(index<0||!prefs.contains("job"))throw new IOException("เลือกภาพหรือหน้า PDF ก่อน");
-  Bitmap bitmap;String title;
-  if(mixedJob()){DocumentBatch batch=documents();title=batch.label(index);bitmap=batch.preview(index,stop::get);if(bitmap==null)throw new IOException("Vision รองรับภาพและ PDF เท่านั้น ยังไม่แสดงภาพ Office");}
-  else if(imageJob()){title="ภาพ "+(index+1);bitmap=images().preview(index,true);}
-  else{
-   title="PDF หน้า "+(index+1);
-   File pdf=flow().verifiedPdf(SCOPE,job(),stop::get).toFile();
-   android.os.ParcelFileDescriptor fd=android.os.ParcelFileDescriptor.open(pdf,android.os.ParcelFileDescriptor.MODE_READ_ONLY);
-   android.graphics.pdf.PdfRenderer renderer;try{renderer=new android.graphics.pdf.PdfRenderer(fd);}catch(IOException|RuntimeException e){fd.close();throw e;}
-   try(android.graphics.pdf.PdfRenderer rr=renderer;android.graphics.pdf.PdfRenderer.Page page=rr.openPage(index)){
-    int[] size=sbr.recruitlens.v06.RenderBudget.size(page.getWidth(),page.getHeight(),false);
-    bitmap=Bitmap.createBitmap(size[0],size[1],Bitmap.Config.ARGB_8888);
-    try{bitmap.eraseColor(Color.WHITE);Matrix m=new Matrix();m.setScale(size[0]/(float)page.getWidth(),size[1]/(float)page.getHeight());page.render(bitmap,null,m,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);}catch(RuntimeException|Error e){bitmap.recycle();throw e;}
-   }
-  }
-  NativeMnn.Result ai=visionBitmap(bitmap);if(stop.get())return;
-  String output="Vision ทดลอง: "+title+"\nคำอธิบายภาพจาก AI ยังไม่ยืนยันความถูกต้อง ไม่ใช่หลักฐานด้านทักษะหรือความเหมาะสมผู้สมัคร\n\n"+ai.display();
-  post(()->{documentReport=output;setReportText(output);status.setText("Vision ประมวลผลเสร็จ · ตรวจเทียบภาพต้นฉบับ");});
- }
- private String visionCacheKey(String source)throws Exception{
-  MessageDigest m=MessageDigest.getInstance("SHA-256");m.update(("vision-v1:"+source).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-  File[] files=visionModel().listFiles();if(files==null)throw new IOException("ติดตั้ง Vision ก่อน");
-  Arrays.sort(files,Comparator.comparing(File::getName));
-  for(File f:files)if(f.isFile()&&!f.getName().equals("config.json"))m.update((f.getName()+":"+f.length()+":"+f.lastModified()+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-  StringBuilder key=new StringBuilder();for(byte b:m.digest())key.append(String.format(Locale.ROOT,"%02x",b&255));return key.toString();
- }
- private void analyzePortfolio(int index)throws Exception{
-  if(index<0||!prefs.contains("job"))throw new IOException("เลือก PDF หรือภาพในคิวก่อน");
-  if(!visionModel().isDirectory())throw new IOException("ติดตั้ง Vision ใน Model Center ก่อน");
-  if(imageJob()){analyzeImage(index);return;}
-  VisionSource source;String name,key;
-  if(mixedJob()){
-   DocumentBatch batch=documents();DocumentBatch.Item item=batch.locate(index).item;
-   name=item.name;key=visionCacheKey(item.sha+":"+item.index);
-   source=batch.visionSource(item,stop::get);
-  }else{
-   String id=job();name="PDF ที่นำเข้า";key=visionCacheKey(id);source=VisionSource.pdf(flow().verifiedPdf(SCOPE,id,stop::get).toFile());
-  }
-  String report;int completed,total,failed=0,attempted=0;
-  try(VisionSource src=source){
-   total=src.count();sbr.recruitlens.v06.PageStore cache=new sbr.recruitlens.v06.PageStore(new File(workspaceDir(),"vision").toPath(),key,total);
-   for(int i=0;i<total&&!stop.get()&&attempted<12;i++){
-    if(cache.done(i))continue;
-    attempted++;
-    try{
-     NativeMnn.Result ai=visionBitmap(src.render(i));if(stop.get())break;
-     if(ai.text.trim().isEmpty()||AiDiagnostics.repeated(ai.text))throw new IOException("คำตอบว่างหรือข้อความซ้ำผิดปกติ");
-     cache.commit(i,ai.display());
-    }catch(Exception|LinkageError e){if(stop.get())break;failed++;if(failed>=2)break;}
-    reportProgress("Vision "+cache.completed()+"/"+total+" หน้า",100*cache.completed()/total);
-   }
-   completed=cache.completed();
-   StringBuilder b=new StringBuilder("รายงานภาพทดลอง: "+name+"\nประมวลผล "+completed+"/"+total+" หน้า · ข้อผิดพลาดรอบนี้ "+failed+"\nคำอธิบายภาพจาก AI ยังไม่ยืนยันความถูกต้อง ไม่ใช่ผลประเมินผู้สมัคร\n");
-   for(int i=0;i<total;i++)if(cache.done(i)){
-    String v=cache.read(i);if(b.length()+v.length()>56000){b.append("\n[ถึงขีดจำกัดรายงานบนหน้าจอ]");break;}
-    b.append("\n--- หน้า ").append(i+1).append(" ---\n").append(v).append('\n');
-   }
-   if(completed<total)b.append("\nยังไม่ครบ — กด Vision ทั้งไฟล์ / ทำต่อ เพื่ออ่านหน้าที่ยังไม่มีผล");
-   report=b.toString();
-  }finally{NativeMnn.unload();}
-  int done=completed,n=total,errors=failed;
-  post(()->{documentReport=report;setReportText(report);progress.setProgress(100*done/n);status.setText("Vision "+done+"/"+n+" หน้า"+(errors>0?" · พบข้อผิดพลาด "+errors:"")+" · ตรวจเทียบต้นฉบับ");});
  }
  private File model(){return new File(root,"mnn-model");}
  private File qwen4b(){return OfficialModelDownload.trialDir(root,OfficialModelDownload.Trial.QWEN35_4B);}
