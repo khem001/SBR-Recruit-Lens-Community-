@@ -1,0 +1,2 @@
+# Cache and refresh
+Bound disposable evidence-window cache to newest 20,000 entries, with atomic insert and eviction. Saved reports and reviews are not evicted. Avoid truncating quotes mid-line in application report; indicate omitted output. General refresh throttles expensive model inventory scan to 15 seconds; explicit model operations retain direct refresh. Verified GoogleResponseSync snapshot row key matches RecruitmentStore (hash:occurrence). Deep report/vision integration remains pending.
